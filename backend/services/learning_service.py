@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import logging
 from datetime import datetime, timezone
 from typing import Any
 
+from flask import current_app, has_app_context
 from sqlalchemy import func
 
 from backend.extensions import db
@@ -21,17 +23,45 @@ from backend.models.learning import (
 from backend.services.document_service import retrieve_relevant_context
 from backend.services.llm_service import (
     ALLOWED_DIFFICULTIES,
-    _call_chat_completions_v2,
-    _parse_json_object,
+    _call_json_chat_v2,
     evaluate_answer,
     generate_explanation,
     generate_feedback,
     generate_questions,
 )
 from backend.services.sarvam_client import (
+    SarvamAuthError,
+    SarvamConfigError,
     SarvamInvalidResponseError,
+    SarvamRateLimitError,
     SarvamValidationError,
 )
+
+logger = logging.getLogger(__name__)
+
+_ROADMAP_WRAPPER_KEYS = ("roadmap", "learning_roadmap", "study_plan", "plan", "result", "data")
+_MODULE_LIST_KEYS = ("modules", "learning_modules", "units", "chapters", "sections", "study_modules")
+_MODULE_TITLE_KEYS = ("title", "name", "heading", "module_title", "unit_title", "chapter_title")
+_TOPIC_LIST_KEYS = ("topics", "lessons", "items", "subtopics", "concepts")
+_DIFFICULTY_MINUTES = {"easy": 15, "medium": 25, "hard": 35}
+
+
+def _log_roadmap_diagnostic(
+    reason: str,
+    raw: dict[str, Any] | None = None,
+    *,
+    module_count: int = 0,
+    chapter_count: int = 0,
+) -> None:
+    keys = sorted(str(k) for k in raw.keys())[:25] if isinstance(raw, dict) else []
+    active_logger = current_app.logger if has_app_context() else logger
+    active_logger.warning(
+        "Roadmap diagnostic | reason=%s chapters=%d modules=%d keys=%s",
+        reason,
+        chapter_count,
+        module_count,
+        keys,
+    )
 
 
 def _utc_now() -> datetime:
@@ -69,63 +99,291 @@ def _parse_positive_minutes(value: Any, default: int = 30) -> int:
     return default
 
 
-def _validate_roadmap_payload(raw: dict[str, Any], fallback_title: str) -> dict[str, Any]:
-    title = str(raw.get("title") or f"{fallback_title} Roadmap").strip()[:200]
-    summary = str(raw.get("summary") or "").strip()[:800]
-    raw_modules = raw.get("modules")
-    if not isinstance(raw_modules, list) or not raw_modules:
-        raise SarvamInvalidResponseError(
-            "Roadmap generation returned no learning modules."
+def _extract_roadmap_title(obj: dict[str, Any]) -> str:
+    for key in _MODULE_TITLE_KEYS:
+        val = obj.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()[:200]
+    return ""
+
+
+def _unwrap_roadmap_dict(raw: dict[str, Any]) -> dict[str, Any]:
+    current = raw
+    for _ in range(2):
+        if any(isinstance(current.get(k), list) for k in _MODULE_LIST_KEYS):
+            return current
+        unwrapped = None
+        for wkey in _ROADMAP_WRAPPER_KEYS:
+            candidate = current.get(wkey)
+            if isinstance(candidate, dict):
+                unwrapped = candidate
+                break
+        if unwrapped is None:
+            return current
+        current = unwrapped
+    return current
+
+
+def _extract_raw_modules(data: dict[str, Any]) -> list[Any]:
+    for key in _MODULE_LIST_KEYS:
+        val = data.get(key)
+        if isinstance(val, list) and val:
+            return val
+    return []
+
+
+def _difficulty_rank(difficulty: str) -> int:
+    return {"easy": 1, "medium": 2, "hard": 3}.get(difficulty, 2)
+
+
+def _compact_structure_for_prompt(document_structure: dict[str, Any]) -> dict[str, Any]:
+    """Build a concise prompt view of document_structure so large PDFs fit comfortably."""
+    compact_chapters: list[dict[str, Any]] = []
+    for ch in (document_structure.get("chapters") or [])[:20]:
+        if not isinstance(ch, dict):
+            continue
+        topics_view: list[dict[str, Any]] = []
+        for t in (ch.get("topics") or [])[:25]:
+            if not isinstance(t, dict):
+                continue
+            topics_view.append(
+                {
+                    "title": t.get("title", ""),
+                    "subtopics": _clean_str_list(t.get("subtopics"), limit=6),
+                    "concepts": _clean_str_list(t.get("important_concepts"), limit=6),
+                    "prerequisites": _clean_str_list(t.get("prerequisites"), limit=4),
+                    "difficulty": t.get("difficulty", "medium"),
+                }
+            )
+        compact_chapters.append(
+            {
+                "title": ch.get("title", ""),
+                "summary": str(ch.get("summary") or "")[:240],
+                "topics": topics_view,
+            }
         )
+    return {
+        "title": document_structure.get("title", "Study Material"),
+        "subject": document_structure.get("subject", "General"),
+        "prerequisites": _clean_str_list(document_structure.get("prerequisites"), limit=10),
+        "suggested_learning_sequence": _clean_str_list(
+            document_structure.get("suggested_learning_sequence"), limit=30
+        ),
+        "chapters": compact_chapters,
+    }
+
+
+def _build_roadmap_from_structure(
+    document_structure: dict[str, Any],
+    learning_goal: str,
+    available_time: str,
+    current_knowledge: str,
+) -> dict[str, Any]:
+    """Deterministically convert a verified document outline into a grounded roadmap."""
+    title = str(document_structure.get("title") or "Study Material").strip()[:175]
+    subject = str(document_structure.get("subject") or "General").strip()[:120]
+    chapters = [c for c in (document_structure.get("chapters") or []) if isinstance(c, dict)]
+    if not chapters:
+        raise SarvamInvalidResponseError("Roadmap generation returned no learning modules.")
+
+    seq_order = {
+        str(name).strip().lower(): idx
+        for idx, name in enumerate(document_structure.get("suggested_learning_sequence") or [])
+        if isinstance(name, str) and name.strip()
+    }
+    knowledge_lower = current_knowledge.strip().lower()
+    pace_factor = 1.2 if "begin" in knowledge_lower else (0.85 if "adv" in knowledge_lower else 1.0)
+    doc_prereqs = _clean_str_list(document_structure.get("prerequisites"), limit=8)
 
     modules: list[dict[str, Any]] = []
-    for m_idx, mod in enumerate(raw_modules, start=1):
+    for m_idx, ch in enumerate(chapters, start=1):
+        mod_title = _extract_roadmap_title(ch)
+        if not mod_title:
+            continue
+
+        raw_topics = ch.get("topics") if isinstance(ch.get("topics"), list) else []
+        ordered_topics = sorted(
+            [t for t in raw_topics if isinstance(t, dict) or isinstance(t, str)],
+            key=lambda item: seq_order.get(
+                (_extract_roadmap_title(item) if isinstance(item, dict) else item).strip().lower(),
+                10_000,
+            ),
+        )
+
+        topics: list[dict[str, Any]] = []
+        mod_prereqs: list[str] = list(doc_prereqs) if m_idx == 1 else []
+        mod_objectives: list[str] = []
+
+        for t_idx, raw_t in enumerate(ordered_topics, start=1):
+            if isinstance(raw_t, str):
+                t_title = raw_t.strip()[:200]
+                if not t_title:
+                    continue
+                t_diff = "medium"
+                subtopics: list[str] = []
+                concepts: list[str] = []
+                prereqs: list[str] = []
+            else:
+                t_title = _extract_roadmap_title(raw_t)
+                if not t_title:
+                    continue
+                t_diff = str(raw_t.get("difficulty") or "medium").strip().lower()
+                if t_diff not in ALLOWED_DIFFICULTIES:
+                    t_diff = "medium"
+                subtopics = _clean_str_list(raw_t.get("subtopics"), limit=10)
+                concepts = _clean_str_list(raw_t.get("important_concepts"), limit=10)
+                prereqs = _clean_str_list(raw_t.get("prerequisites"), limit=6)
+
+            for p in prereqs:
+                if p not in mod_prereqs:
+                    mod_prereqs.append(p)
+            combined_concepts = _clean_str_list(concepts + subtopics, limit=12)
+            desc_parts: list[str] = []
+            if subtopics:
+                desc_parts.append(f"Subtopics: {', '.join(subtopics)}")
+            if prereqs:
+                desc_parts.append(f"Prerequisites: {', '.join(prereqs)}")
+            est_mins = _parse_positive_minutes(
+                _DIFFICULTY_MINUTES.get(t_diff, 25) * pace_factor, default=20
+            )
+            topics.append(
+                {
+                    "order_index": t_idx,
+                    "title": t_title,
+                    "description": ". ".join(desc_parts)[:600],
+                    "key_concepts": combined_concepts,
+                    "difficulty": t_diff,
+                    "estimated_minutes": est_mins,
+                }
+            )
+            if len(mod_objectives) < 6:
+                mod_objectives.append(f"Master {t_title}")
+
+        if not topics:
+            topics.append(
+                {
+                    "order_index": 1,
+                    "title": mod_title,
+                    "description": str(ch.get("summary") or "").strip()[:600],
+                    "key_concepts": _clean_str_list(document_structure.get("important_concepts"), limit=6),
+                    "difficulty": "medium",
+                    "estimated_minutes": _parse_positive_minutes(30 * pace_factor, default=30),
+                }
+            )
+            mod_objectives.append(f"Understand {mod_title}")
+
+        highest_diff = max((t["difficulty"] for t in topics), key=_difficulty_rank)
+        total_minutes = sum(t["estimated_minutes"] for t in topics)
+
+        modules.append(
+            {
+                "order_index": len(modules) + 1,
+                "title": mod_title,
+                "description": str(ch.get("summary") or "").strip()[:800],
+                "prerequisites": _clean_str_list(mod_prereqs, limit=10),
+                "objectives": _clean_str_list(mod_objectives, limit=10),
+                "estimated_minutes": _parse_positive_minutes(total_minutes, default=30),
+                "difficulty": highest_diff,
+                "topics": topics,
+            }
+        )
+
+    if not modules:
+        raise SarvamInvalidResponseError("Roadmap generation returned no learning modules.")
+
+    return {
+        "title": f"{title} Roadmap"[:200],
+        "subject": subject,
+        "summary": (
+            f"Structured {subject} roadmap grounded in your uploaded material "
+            f"for goal '{learning_goal}' ({available_time}, {current_knowledge})."
+        )[:800],
+        "modules": modules,
+    }
+
+
+def _validate_roadmap_payload(
+    raw: dict[str, Any],
+    fallback_title: str,
+    *,
+    fallback_subject: str = "General",
+    chapter_count: int = 0,
+) -> dict[str, Any]:
+    if not isinstance(raw, dict):
+        _log_roadmap_diagnostic("non_dict_roadmap", None, chapter_count=chapter_count)
+        raise SarvamInvalidResponseError("Roadmap generation returned no learning modules.")
+
+    data = _unwrap_roadmap_dict(raw)
+    title = _extract_roadmap_title(data) or f"{fallback_title} Roadmap"
+    subject = str(data.get("subject") or fallback_subject).strip()[:120] or fallback_subject
+    summary = str(data.get("summary") or "").strip()[:800]
+    raw_modules = _extract_raw_modules(data)
+
+    if not raw_modules:
+        _log_roadmap_diagnostic("missing_or_empty_modules", data, chapter_count=chapter_count)
+        raise SarvamInvalidResponseError("Roadmap generation returned no learning modules.")
+
+    modules: list[dict[str, Any]] = []
+    for mod in raw_modules:
         if not isinstance(mod, dict):
             continue
-        mod_title = str(mod.get("title") or "").strip()[:200]
+        mod_title = _extract_roadmap_title(mod)
         if not mod_title:
             continue
         diff = str(mod.get("difficulty") or "medium").strip().lower()
         if diff not in ALLOWED_DIFFICULTIES:
             diff = "medium"
 
+        raw_topics: list[Any] = []
+        for t_key in _TOPIC_LIST_KEYS:
+            candidate = mod.get(t_key)
+            if isinstance(candidate, list) and candidate:
+                raw_topics = candidate
+                break
+
         topics: list[dict[str, Any]] = []
-        raw_topics = mod.get("topics")
-        if isinstance(raw_topics, list):
-            for t_idx, topic in enumerate(raw_topics, start=1):
-                if isinstance(topic, str):
-                    t_title = topic.strip()[:200]
-                    if not t_title:
-                        continue
-                    topics.append(
-                        {
-                            "order_index": t_idx,
-                            "title": t_title,
-                            "description": "",
-                            "key_concepts": [],
-                            "difficulty": diff,
-                            "estimated_minutes": 15,
-                        }
-                    )
-                elif isinstance(topic, dict):
-                    t_title = str(topic.get("title") or "").strip()[:200]
-                    if not t_title:
-                        continue
-                    t_diff = str(topic.get("difficulty") or diff).strip().lower()
-                    if t_diff not in ALLOWED_DIFFICULTIES:
-                        t_diff = diff
-                    topics.append(
-                        {
-                            "order_index": t_idx,
-                            "title": t_title,
-                            "description": str(topic.get("description") or "").strip()[:600],
-                            "key_concepts": _clean_str_list(topic.get("key_concepts"), limit=10),
-                            "difficulty": t_diff,
-                            "estimated_minutes": _parse_positive_minutes(
-                                topic.get("estimated_minutes"), default=15
-                            ),
-                        }
-                    )
+        for topic in raw_topics:
+            if isinstance(topic, str):
+                t_title = topic.strip()[:200]
+                if not t_title:
+                    continue
+                topics.append(
+                    {
+                        "order_index": len(topics) + 1,
+                        "title": t_title,
+                        "description": "",
+                        "key_concepts": [],
+                        "difficulty": diff,
+                        "estimated_minutes": 15,
+                    }
+                )
+            elif isinstance(topic, dict):
+                t_title = _extract_roadmap_title(topic)
+                if not t_title:
+                    continue
+                t_diff = str(topic.get("difficulty") or diff).strip().lower()
+                if t_diff not in ALLOWED_DIFFICULTIES:
+                    t_diff = diff
+                subtopics = _clean_str_list(topic.get("subtopics"), limit=10)
+                concepts = _clean_str_list(
+                    topic.get("key_concepts") or topic.get("important_concepts") or topic.get("concepts"),
+                    limit=10,
+                )
+                desc = str(topic.get("description") or "").strip()
+                if not desc and subtopics:
+                    desc = f"Subtopics: {', '.join(subtopics)}"
+                topics.append(
+                    {
+                        "order_index": len(topics) + 1,
+                        "title": t_title,
+                        "description": desc[:600],
+                        "key_concepts": _clean_str_list(concepts + subtopics, limit=12),
+                        "difficulty": t_diff,
+                        "estimated_minutes": _parse_positive_minutes(
+                            topic.get("estimated_minutes"), default=15
+                        ),
+                    }
+                )
 
         if not topics:
             topics.append(
@@ -143,9 +401,9 @@ def _validate_roadmap_payload(raw: dict[str, Any], fallback_title: str) -> dict[
 
         modules.append(
             {
-                "order_index": m_idx,
+                "order_index": len(modules) + 1,
                 "title": mod_title,
-                "description": str(mod.get("description") or "").strip()[:800],
+                "description": str(mod.get("description") or mod.get("summary") or "").strip()[:800],
                 "prerequisites": _clean_str_list(mod.get("prerequisites"), limit=10),
                 "objectives": _clean_str_list(mod.get("objectives"), limit=10),
                 "estimated_minutes": _parse_positive_minutes(
@@ -157,10 +415,14 @@ def _validate_roadmap_payload(raw: dict[str, Any], fallback_title: str) -> dict[
         )
 
     if not modules:
+        _log_roadmap_diagnostic(
+            "no_valid_module_entries", data, module_count=0, chapter_count=chapter_count
+        )
         raise SarvamInvalidResponseError("Roadmap generation produced no valid modules.")
 
     return {
         "title": title,
+        "subject": subject,
         "summary": summary,
         "modules": modules,
     }
@@ -182,13 +444,20 @@ def generate_learning_roadmap(
     time_budget = _clean_required(available_time, "available_time", max_len=120)
     knowledge = _clean_required(current_knowledge, "current_knowledge", max_len=80)
 
+    compact_doc = _compact_structure_for_prompt(document_structure)
+    chapter_count = len(compact_doc["chapters"])
+    fallback_title = str(document_structure.get("title") or "Study Material")
+    fallback_subject = str(document_structure.get("subject") or "General")
+
     system_prompt = (
         "You are SkillForge AI, a senior curriculum designer. "
-        "Build an ordered, personalized learning roadmap strictly grounded in the provided "
-        "document_structure. Do NOT invent unrelated chapters or topics.\n"
+        "Convert the provided document_structure into an ordered learning roadmap. "
+        "Use the document's units/chapters as modules and its real topics/subtopics as topics. "
+        "Do NOT invent unrelated chapters or topics.\n"
         "Respond with a single valid JSON object (no markdown fences) with this exact shape:\n"
         "{\n"
         '  "title": "string",\n'
+        '  "subject": "string",\n'
         '  "summary": "string",\n'
         '  "modules": [\n'
         "    {\n"
@@ -217,22 +486,39 @@ def generate_learning_roadmap(
             "learning_goal": goal,
             "available_time": time_budget,
             "current_knowledge": knowledge,
-            "document_structure": document_structure,
+            "document_structure": compact_doc,
         },
         ensure_ascii=False,
     )
 
-    raw = _call_chat_completions_v2(
-        [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
-        ],
-        temperature=0.3,
-        max_tokens=2600,
-        expect_json=True,
-    )
-    fallback_title = str(document_structure.get("title") or "Study Material")
-    return _validate_roadmap_payload(_parse_json_object(raw), fallback_title)
+    try:
+        parsed = _call_json_chat_v2(
+            [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            temperature=0.2,
+            max_tokens=4096,
+            reasoning_effort="none",
+            allow_repair_retry=True,
+        )
+        return _validate_roadmap_payload(
+            parsed,
+            fallback_title,
+            fallback_subject=fallback_subject,
+            chapter_count=chapter_count,
+        )
+    except (SarvamConfigError, SarvamAuthError, SarvamRateLimitError):
+        raise
+    except SarvamInvalidResponseError:
+        _log_roadmap_diagnostic(
+            "llm_roadmap_fallback_to_structure",
+            None,
+            chapter_count=chapter_count,
+        )
+        return _build_roadmap_from_structure(
+            document_structure, goal, time_budget, knowledge
+        )
 
 
 def create_and_save_roadmap(
@@ -243,65 +529,97 @@ def create_and_save_roadmap(
     available_time: str,
     current_knowledge: str,
 ) -> LearningRoadmap:
-    """Generate a personalized roadmap via Sarvam 105B and persist modules/topics."""
+    """Generate and persist a roadmap idempotently without creating duplicate modules/topics."""
     structure = material.get_structure()
     if not structure:
         raise SarvamValidationError(
             "This document has not been analyzed yet. Process the PDF first."
         )
 
+    goal = _clean_required(learning_goal, "learning_goal", max_len=400)
+    time_budget = _clean_required(available_time, "available_time", max_len=120)
+    knowledge = _clean_required(current_knowledge, "current_knowledge", max_len=80)
+
+    # Idempotency: return existing roadmap if one already exists with the same study parameters.
+    existing = db.session.scalar(
+        db.select(LearningRoadmap)
+        .where(
+            LearningRoadmap.user_id == user_id,
+            LearningRoadmap.material_id == material.id,
+        )
+        .order_by(LearningRoadmap.created_at.desc())
+    )
+    if (
+        existing is not None
+        and existing.modules
+        and existing.learning_goal.strip().lower() == goal.lower()
+        and existing.available_time.strip().lower() == time_budget.lower()
+        and existing.current_knowledge.strip().lower() == knowledge.lower()
+    ):
+        return existing
+
     plan = generate_learning_roadmap(
         document_structure=structure,
-        learning_goal=learning_goal,
-        available_time=available_time,
-        current_knowledge=current_knowledge,
+        learning_goal=goal,
+        available_time=time_budget,
+        current_knowledge=knowledge,
     )
 
-    roadmap = LearningRoadmap(
-        user_id=user_id,
-        material_id=material.id,
-        title=plan["title"],
-        learning_goal=learning_goal.strip(),
-        available_time=available_time.strip(),
-        current_knowledge=current_knowledge.strip(),
-        summary=plan["summary"],
-    )
-    db.session.add(roadmap)
-    db.session.flush()
+    try:
+        # Remove empty/stale duplicate roadmap for this material so retries never duplicate modules/topics.
+        if existing is not None:
+            db.session.delete(existing)
+            db.session.flush()
 
-    for mod_data in plan["modules"]:
-        module = LearningModule(
+        roadmap = LearningRoadmap(
             user_id=user_id,
             material_id=material.id,
-            roadmap_id=roadmap.id,
-            title=mod_data["title"],
-            description=mod_data["description"],
-            prerequisites_json=json.dumps(mod_data["prerequisites"], ensure_ascii=False),
-            objectives_json=json.dumps(mod_data["objectives"], ensure_ascii=False),
-            estimated_minutes=mod_data["estimated_minutes"],
-            difficulty=mod_data["difficulty"],
-            order_index=mod_data["order_index"],
+            title=plan["title"],
+            learning_goal=goal,
+            available_time=time_budget,
+            current_knowledge=knowledge,
+            summary=plan["summary"],
         )
-        db.session.add(module)
+        db.session.add(roadmap)
         db.session.flush()
 
-        for topic_data in mod_data["topics"]:
-            topic = LearningTopic(
+        for mod_data in plan["modules"]:
+            module = LearningModule(
                 user_id=user_id,
                 material_id=material.id,
-                module_id=module.id,
-                title=topic_data["title"],
-                description=topic_data["description"],
-                key_concepts_json=json.dumps(topic_data["key_concepts"], ensure_ascii=False),
-                difficulty=topic_data["difficulty"],
-                estimated_minutes=topic_data["estimated_minutes"],
-                order_index=topic_data["order_index"],
-                status="not_started",
+                roadmap_id=roadmap.id,
+                title=mod_data["title"],
+                description=mod_data["description"],
+                prerequisites_json=json.dumps(mod_data["prerequisites"], ensure_ascii=False),
+                objectives_json=json.dumps(mod_data["objectives"], ensure_ascii=False),
+                estimated_minutes=mod_data["estimated_minutes"],
+                difficulty=mod_data["difficulty"],
+                order_index=mod_data["order_index"],
             )
-            db.session.add(topic)
+            db.session.add(module)
+            db.session.flush()
 
-    db.session.commit()
-    return roadmap
+            for topic_data in mod_data["topics"]:
+                topic = LearningTopic(
+                    user_id=user_id,
+                    material_id=material.id,
+                    module_id=module.id,
+                    title=topic_data["title"],
+                    description=topic_data["description"],
+                    key_concepts_json=json.dumps(topic_data["key_concepts"], ensure_ascii=False),
+                    difficulty=topic_data["difficulty"],
+                    estimated_minutes=topic_data["estimated_minutes"],
+                    order_index=topic_data["order_index"],
+                    status="not_started",
+                )
+                db.session.add(topic)
+
+        db.session.commit()
+        return roadmap
+    except Exception:
+        db.session.rollback()
+        _log_roadmap_diagnostic("roadmap_persistence_failed", None, chapter_count=len(plan.get("modules") or []))
+        raise
 
 
 def _get_or_create_progress(topic: LearningTopic) -> LearningProgress:
@@ -485,56 +803,91 @@ def evaluate_topic_answer(
         db.session.flush()
         question_index = 0
 
+    # Idempotency guard against accidental duplicate submissions of the exact same answer.
+    if assessment is not None:
+        existing_result = db.session.scalar(
+            db.select(AssessmentResult)
+            .where(
+                AssessmentResult.user_id == topic.user_id,
+                AssessmentResult.topic_id == topic.id,
+                AssessmentResult.assessment_id == target_assessment.id,
+                AssessmentResult.question_index == question_index,
+                AssessmentResult.student_answer == clean_answer,
+            )
+            .order_by(AssessmentResult.created_at.desc())
+        )
+        if existing_result is not None:
+            return existing_result
+
+    topic_subtopics: list[str] = []
+    try:
+        loaded_concepts = json.loads(topic.key_concepts_json or "[]")
+        if isinstance(loaded_concepts, list):
+            topic_subtopics = [str(item).strip() for item in loaded_concepts if str(item).strip()]
+    except (json.JSONDecodeError, TypeError):
+        topic_subtopics = []
+
     evaluation = evaluate_answer(
         question=resolved_question,
         expected_concepts=resolved_concepts,
         student_answer=clean_answer,
         language=language,
+        topic_title=topic.title,
+        topic_subtopics=topic_subtopics,
     )
-    feedback_text = (
-        generate_feedback(evaluation, language=language) if include_feedback else None
-    )
+    feedback_text: str | None = None
+    if include_feedback:
+        try:
+            feedback_text = generate_feedback(evaluation, language=language)
+        except (SarvamConfigError, SarvamAuthError, SarvamRateLimitError):
+            raise
+        except Exception:
+            feedback_text = evaluation.get("feedback") or None
 
-    result = AssessmentResult(
-        user_id=topic.user_id,
-        assessment_id=target_assessment.id,
-        material_id=topic.material_id,
-        module_id=topic.module_id,
-        topic_id=topic.id,
-        question_index=question_index,
-        question_text=resolved_question,
-        expected_concepts_json=json.dumps(resolved_concepts, ensure_ascii=False),
-        student_answer=clean_answer,
-        language=(language or "en-IN").strip()[:32] or "en-IN",
-        correctness_score=evaluation["correctness_score"],
-        concept_coverage_score=evaluation["concept_coverage_score"],
-        technical_accuracy_score=evaluation["technical_accuracy_score"],
-        clarity_score=evaluation["clarity_score"],
-        overall_score=evaluation["overall_score"],
-        concept_coverage=evaluation["concept_coverage"],
-        missing_concepts_json=json.dumps(evaluation["missing_concepts"], ensure_ascii=False),
-        technical_accuracy=evaluation["technical_accuracy"],
-        clarity=evaluation["clarity"],
-        suggestions_json=json.dumps(evaluation["improvement_suggestions"], ensure_ascii=False),
-        feedback_text=feedback_text,
-    )
-    db.session.add(result)
+    try:
+        result = AssessmentResult(
+            user_id=topic.user_id,
+            assessment_id=target_assessment.id,
+            material_id=topic.material_id,
+            module_id=topic.module_id,
+            topic_id=topic.id,
+            question_index=question_index,
+            question_text=resolved_question,
+            expected_concepts_json=json.dumps(resolved_concepts, ensure_ascii=False),
+            student_answer=clean_answer,
+            language=(language or "en-IN").strip()[:32] or "en-IN",
+            correctness_score=evaluation["correctness_score"],
+            concept_coverage_score=evaluation["concept_coverage_score"],
+            technical_accuracy_score=evaluation["technical_accuracy_score"],
+            clarity_score=evaluation["clarity_score"],
+            overall_score=evaluation["overall_score"],
+            concept_coverage=evaluation["concept_coverage"],
+            missing_concepts_json=json.dumps(evaluation["missing_concepts"], ensure_ascii=False),
+            technical_accuracy=evaluation["technical_accuracy"],
+            clarity=evaluation["clarity"],
+            suggestions_json=json.dumps(evaluation["improvement_suggestions"], ensure_ascii=False),
+            feedback_text=feedback_text,
+        )
+        db.session.add(result)
 
-    progress = _get_or_create_progress(topic)
-    progress.attempts_count = (progress.attempts_count or 0) + 1
-    progress.last_score = evaluation["overall_score"]
-    progress.best_score = (
-        evaluation["overall_score"]
-        if progress.best_score is None
-        else max(progress.best_score, evaluation["overall_score"])
-    )
-    if progress.status != "completed":
-        progress.status = "in_progress"
-        topic.status = "in_progress"
-        progress.completion_percent = max(progress.completion_percent, 65)
+        progress = _get_or_create_progress(topic)
+        progress.attempts_count = (progress.attempts_count or 0) + 1
+        progress.last_score = evaluation["overall_score"]
+        progress.best_score = (
+            evaluation["overall_score"]
+            if progress.best_score is None
+            else max(progress.best_score, evaluation["overall_score"])
+        )
+        if progress.status != "completed":
+            progress.status = "in_progress"
+            topic.status = "in_progress"
+            progress.completion_percent = max(progress.completion_percent, 65)
 
-    db.session.commit()
-    return result
+        db.session.commit()
+        return result
+    except Exception:
+        db.session.rollback()
+        raise
 
 
 def mark_topic_completed(topic: LearningTopic) -> LearningProgress:

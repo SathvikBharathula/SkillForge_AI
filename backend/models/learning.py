@@ -177,6 +177,7 @@ class LearningRoadmap(db.Model):
             "id": self.id,
             "user_id": self.user_id,
             "material_id": self.material_id,
+            "subject": self.material.subject if self.material else None,
             "title": self.title,
             "learning_goal": self.learning_goal,
             "available_time": self.available_time,

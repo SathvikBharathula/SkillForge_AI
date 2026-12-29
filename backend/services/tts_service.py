@@ -52,6 +52,31 @@ VALID_V4_SPEAKERS: frozenset[str] = frozenset(s for s in _ALL_SDK_SPEAKERS if "_
 VALID_V3_SPEAKERS: frozenset[str] = frozenset(s for s in _ALL_SDK_SPEAKERS if "_" not in s)
 
 
+# Verified Bulbul v4 Flash persona voices (strictly filtered against SDK literals).
+_CANDIDATE_RECOMMENDED_SPEAKERS: dict[str, tuple[str, ...]] = {
+    "en-IN": ("aparna_en_edtech", "kalpit_en_edtech", "dev_en_conversational", "sarang_en_narration"),
+    "te-IN": ("kavitha_te_conversation", "kavitha_te_narration", "pooja_te_conversation", "tarun_te_narration"),
+    "hi-IN": ("ishita_hi_edtech", "aayan_hi_conversational", "kavya_hi_conversational"),
+    "ta-IN": ("gokul_ta_narration", "vijay_ta_narration"),
+    "kn-IN": ("chaitra_kn_conversation", "chetan_kn_conversation"),
+}
+
+RECOMMENDED_V4_SPEAKERS: dict[str, list[str]] = {
+    lang: [sp for sp in speakers if not VALID_V4_SPEAKERS or sp in VALID_V4_SPEAKERS]
+    for lang, speakers in _CANDIDATE_RECOMMENDED_SPEAKERS.items()
+}
+
+
+def get_tts_capabilities() -> dict[str, Any]:
+    """Return verified SDK-backed TTS languages, codecs, and recommended persona speakers."""
+    return {
+        "supported_languages": sorted(SUPPORTED_TTS_LANGUAGES),
+        "supported_codecs": sorted(SUPPORTED_TTS_CODECS),
+        "max_text_length": MAX_TTS_TEXT_LENGTH,
+        "recommended_speakers": {k: list(v) for k, v in RECOMMENDED_V4_SPEAKERS.items() if v},
+    }
+
+
 def _validate_speaker(speaker: str, model: str) -> str:
     cleaned = speaker.strip()
     if not cleaned:

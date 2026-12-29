@@ -90,13 +90,15 @@ class SarvamNetworkError(SarvamServiceError):
 
 
 class SarvamInvalidResponseError(SarvamServiceError):
-    """Raised when Sarvam AI returns empty, malformed, or schema-invalid output."""
+    """Raised when Sarvam AI returns empty, truncated, malformed, or schema-invalid output."""
 
     def __init__(
         self,
         message: str = "Received an invalid response from Sarvam AI. Please try again.",
+        *,
+        code: str = "sarvam_invalid_response",
     ) -> None:
-        super().__init__(message, status_code=502, code="sarvam_invalid_response")
+        super().__init__(message, status_code=502, code=code)
 
 
 def sanitize_error_text(text: str, api_key: str = "") -> str:
@@ -131,7 +133,11 @@ def is_sarvam_configured() -> bool:
 
 def get_ai_status() -> dict[str, Any]:
     """Return safe configuration metadata for /api/ai/status (never includes the key)."""
+    from backend.services.speech_service import SUPPORTED_STT_LANGUAGES
+    from backend.services.tts_service import get_tts_capabilities
+
     cfg = get_sarvam_config()
+    tts_caps = get_tts_capabilities()
     return {
         "configured": bool(cfg["api_key"]),
         "models": {
@@ -142,6 +148,10 @@ def get_ai_status() -> dict[str, Any]:
         "base_url": cfg["base_url"],
         "tts_speaker_configured": bool(cfg["tts_speaker"]),
         "default_tts_speaker": cfg["tts_speaker"] or None,
+        "stt_languages": sorted(SUPPORTED_STT_LANGUAGES),
+        "tts_languages": tts_caps["supported_languages"],
+        "tts_max_text_length": tts_caps["max_text_length"],
+        "recommended_speakers": tts_caps["recommended_speakers"],
     }
 
 

@@ -60,6 +60,14 @@
                 <span>Learning Engine</span>
                 <span class="pill-soon pill-live">P3</span>
             </a>
+            <a href="#voice-studio" class="sidebar-link">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="1.8"/>
+                    <path d="M5 11C5 14.87 8.13 18 12 18C15.87 18 19 14.87 19 11M12 18V21M8.5 21H15.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                </svg>
+                <span>Voice Studio</span>
+                <span class="pill-soon pill-live">P4</span>
+            </a>
             <a href="#ai-playground" class="sidebar-link">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                     <path d="M12 2L14.2 8.2L20.5 10.5L14.2 12.8L12 19L9.8 12.8L3.5 10.5L9.8 8.2L12 2Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
@@ -422,10 +430,18 @@
                                     <option value="hi-IN">Hindi</option>
                                 </select>
                             </div>
-                            <button type="button" class="btn btn-secondary btn-sm" id="leExplainTopicBtn">
-                                <span class="btn-label">Generate Grounded Explanation</span>
-                                <span class="btn-spinner is-hidden" aria-hidden="true"></span>
-                            </button>
+                            <div class="ai-actions-row le-listen-row">
+                                <button type="button" class="btn btn-secondary btn-sm" id="leExplainTopicBtn">
+                                    <span class="btn-label">Generate Grounded Explanation</span>
+                                    <span class="btn-spinner is-hidden" aria-hidden="true"></span>
+                                </button>
+                                <button type="button" class="btn btn-ghost btn-sm is-hidden" id="leListenExplanationBtn">
+                                    Listen to Explanation
+                                </button>
+                                <button type="button" class="btn btn-ghost btn-sm is-hidden" id="leStopExplanationBtn">
+                                    Stop Audio
+                                </button>
+                            </div>
                             <div id="leSourceNote" class="le-source-note is-hidden"></div>
                             <div id="leStudyExplainOutput" class="ai-output is-hidden"></div>
                         </div>
@@ -453,6 +469,137 @@
                                 <div id="lePastResultsList" class="le-practice-list"></div>
                             </div>
                         </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Phase 4: Voice Studio (LISTEN -> SPEAK -> UNDERSTAND -> EVALUATE -> RESPOND) -->
+            <section class="dash-card vs-card" id="voice-studio" aria-labelledby="vsHeading">
+                <div class="dash-card-head ai-playground-head">
+                    <div>
+                        <h2 id="vsHeading">Voice Studio</h2>
+                        <p class="dash-card-sub">Listen, speak naturally (including Telugu-English code-mix), review your transcript, get evaluated, and hear spoken coaching feedback.</p>
+                    </div>
+                    <span class="ai-status-pill" id="vsStateBadge">
+                        <span class="ai-status-dot" id="vsStateDot" aria-hidden="true"></span>
+                        <span id="vsStateText">Ready</span>
+                    </span>
+                </div>
+
+                <div class="alert alert-error is-hidden" id="vsErrorBanner" role="alert"></div>
+                <div class="alert alert-success is-hidden" id="vsSuccessBanner" role="status"></div>
+
+                <!-- Configuration Row: Topic, Question, Language & Verified Speaker -->
+                <div class="vs-config-grid">
+                    <div class="form-group">
+                        <label for="vsTopicSelect">Learning Topic</label>
+                        <select id="vsTopicSelect" class="form-input form-select">
+                            <option value="">Select a topic from your roadmaps...</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="vsQuestionSelect">Practice Question</label>
+                        <select id="vsQuestionSelect" class="form-input form-select">
+                            <option value="">Select a question (or generate below)...</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="vsSttLanguage">Spoken Input (STT)</label>
+                        <select id="vsSttLanguage" class="form-input form-select">
+                            <option value="unknown">Auto-Detect (Code-Mix)</option>
+                            <option value="te-IN">Telugu (te-IN)</option>
+                            <option value="en-IN">English (en-IN)</option>
+                            <option value="hi-IN">Hindi (hi-IN)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="vsTtsLanguage">Spoken Reply (TTS)</label>
+                        <select id="vsTtsLanguage" class="form-input form-select">
+                            <option value="en-IN">English (en-IN)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="vs-speaker-row">
+                    <div class="form-group vs-speaker-group">
+                        <label for="vsSpeakerSelect">Bulbul v4 Flash Voice Persona</label>
+                        <select id="vsSpeakerSelect" class="form-input form-select">
+                            <option value="">Loading verified voices...</option>
+                        </select>
+                    </div>
+                    <div class="ai-actions-row">
+                        <button type="button" class="btn btn-secondary btn-sm" id="vsSyncBtn">Refresh Topics</button>
+                        <button type="button" class="btn btn-secondary btn-sm" id="vsLoadQuestionBtn">Load Question</button>
+                    </div>
+                </div>
+
+                <div class="vs-question-preview is-hidden" id="vsQuestionPreview">
+                    <span class="section-kicker">Active Question</span>
+                    <p id="vsQuestionText"></p>
+                    <div class="ai-chip-list" id="vsQuestionConcepts"></div>
+                </div>
+
+                <!-- Recorder Centerpiece -->
+                <div class="vs-recorder-stage" id="vsRecorderStage">
+                    <div class="vs-wave" id="vsWave" aria-hidden="true">
+                        <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+                    </div>
+
+                    <div class="vs-mic-controls">
+                        <button type="button" class="vs-mic-btn" id="vsRecordBtn" aria-label="Start microphone recording">
+                            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                                <rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="2"/>
+                                <path d="M5 11C5 14.87 8.13 18 12 18C15.87 18 19 14.87 19 11M12 18V21M8.5 21H15.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                            </svg>
+                        </button>
+                        <button type="button" class="btn btn-secondary btn-sm is-hidden" id="vsStopBtn">Stop Recording</button>
+                    </div>
+
+                    <div class="vs-timer" id="vsTimer">00:00</div>
+                    <p class="vs-hint" id="vsRecorderHint">Click the microphone to speak your answer. Audio is transcribed securely via Saaras v4.</p>
+                </div>
+
+                <!-- Editable Transcript -->
+                <div class="le-subbox">
+                    <div class="le-list-head">
+                        <h4 class="le-subtitle">Transcribed Answer (Editable)</h4>
+                        <span class="tag tag-teal is-hidden" id="vsDetectedLang"></span>
+                    </div>
+                    <textarea id="vsTranscript" class="form-input form-textarea" rows="3" placeholder="Your transcribed answer will appear here. Review or edit technical terms before submitting..."></textarea>
+                    <div class="ai-actions-row">
+                        <button type="button" class="btn btn-primary btn-sm" id="vsSubmitAnswerBtn">
+                            <span class="btn-label">Submit Answer for Evaluation</span>
+                            <span class="btn-spinner is-hidden" aria-hidden="true"></span>
+                        </button>
+                        <button type="button" class="btn btn-ghost btn-sm" id="vsClearTranscriptBtn">Clear</button>
+                    </div>
+                </div>
+
+                <!-- Evaluation + Spoken Feedback Player -->
+                <div class="vs-eval-box is-hidden" id="vsEvalBox">
+                    <div class="le-list-head">
+                        <h4 class="le-subtitle">AI Evaluation Result</h4>
+                        <div class="ai-actions-row">
+                            <button type="button" class="btn btn-secondary btn-sm" id="vsListenFeedbackBtn">
+                                <span class="btn-label">Listen to Feedback</span>
+                                <span class="btn-spinner is-hidden" aria-hidden="true"></span>
+                            </button>
+                        </div>
+                    </div>
+                    <div id="vsEvalContent"></div>
+                </div>
+
+                <!-- Shared Accessible Audio Player -->
+                <div class="vs-audio-bar is-hidden" id="vsAudioBar">
+                    <div class="vs-audio-meta">
+                        <strong id="vsAudioTitle">Audio Playback</strong>
+                        <span id="vsAudioStatus" class="le-material-meta">Ready</span>
+                    </div>
+                    <audio id="vsAudioElement" preload="none"></audio>
+                    <div class="ai-actions-row">
+                        <button type="button" class="btn btn-primary btn-sm" id="vsPlayPauseBtn">Play</button>
+                        <button type="button" class="btn btn-secondary btn-sm" id="vsReplayBtn">Replay</button>
+                        <button type="button" class="btn btn-ghost btn-sm" id="vsStopAudioBtn">Stop</button>
                     </div>
                 </div>
             </section>
@@ -596,4 +743,5 @@
 
 {% block extra_scripts %}
 <script src="{{ url_for('static', filename='js/learning.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/voice_studio.js') }}" defer></script>
 {% endblock %}

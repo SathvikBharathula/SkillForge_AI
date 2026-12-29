@@ -244,7 +244,10 @@
         }
 
         if (titleEl) titleEl.textContent = roadmap.title;
-        if (summaryEl) summaryEl.textContent = roadmap.summary || `${roadmap.learning_goal} · ${roadmap.available_time}`;
+        if (summaryEl) {
+            const subjectPrefix = roadmap.subject ? `${roadmap.subject} · ` : "";
+            summaryEl.textContent = `${subjectPrefix}${roadmap.summary || `${roadmap.learning_goal} · ${roadmap.available_time}`}`;
+        }
 
         roadmap.modules.forEach(function (mod) {
             const card = createEl("article", "le-module-card");
@@ -291,8 +294,10 @@
         wrap.classList.remove("is-hidden");
     }
 
-    async function selectMaterial(materialId) {
-        showBanner("", "");
+    async function selectMaterial(materialId, preserveBanner) {
+        if (!preserveBanner) {
+            showBanner("", "");
+        }
         const result = await apiFetch(`/api/materials/${materialId}`, { method: "GET" });
         if (!result.ok || !result.data.material) {
             showBanner("error", result.data.message || "Could not open study material.");
@@ -360,6 +365,18 @@
             const b = createEl("div", "ai-block");
             b.appendChild(createEl("h4", "", "Concept Coverage"));
             b.appendChild(createEl("p", "", result.concept_coverage));
+            container.appendChild(b);
+        }
+        if (result.technical_accuracy) {
+            const b = createEl("div", "ai-block");
+            b.appendChild(createEl("h4", "", "Technical Accuracy"));
+            b.appendChild(createEl("p", "", result.technical_accuracy));
+            container.appendChild(b);
+        }
+        if (result.clarity) {
+            const b = createEl("div", "ai-block");
+            b.appendChild(createEl("h4", "", "Clarity"));
+            b.appendChild(createEl("p", "", result.clarity));
             container.appendChild(b);
         }
         if (result.missing_concepts && result.missing_concepts.length) {
@@ -582,11 +599,11 @@
                     });
                     if (!result.ok) {
                         showBanner("error", result.data.message || "Could not analyze PDF.");
-                        await selectMaterial(state.selectedMaterial.id);
+                        await selectMaterial(state.selectedMaterial.id, true);
                         return;
                     }
                     showBanner("success", "Document analyzed! Chapters and topics are ready.");
-                    await Promise.all([loadMaterials(), loadProgress(), selectMaterial(state.selectedMaterial.id)]);
+                    await Promise.all([loadMaterials(), loadProgress(), selectMaterial(state.selectedMaterial.id, true)]);
                 } finally {
                     setBtnLoading(processBtn, false, "Analyzing PDF...", "Analyze PDF (Sarvam 105B)");
                 }
@@ -624,7 +641,7 @@
                     state.activeRoadmap = result.data.roadmap;
                     renderRoadmap(state.activeRoadmap);
                     showBanner("success", "Personalized learning roadmap saved!");
-                    await loadProgress();
+                    await Promise.all([loadMaterials(), loadProgress()]);
                 } finally {
                     setBtnLoading(roadmapBtn, false, "Building roadmap...", "Generate Roadmap");
                 }
@@ -684,6 +701,14 @@
                     out.appendChild(rBlock);
 
                     out.classList.remove("is-hidden");
+                    document.dispatchEvent(
+                        new CustomEvent("skillforge:explanation-ready", {
+                            detail: {
+                                explanation: exp,
+                                language: document.getElementById("leStudyLang").value,
+                            },
+                        })
+                    );
                     await loadProgress();
                 } finally {
                     setBtnLoading(explainBtn, false, "Explaining...", "Generate Grounded Explanation");

@@ -101,6 +101,9 @@ def build_evaluation_messages(
     expected_concepts: list[str],
     student_answer: str,
     language: str = "en-IN",
+    *,
+    topic_title: str = "",
+    topic_subtopics: list[str] | None = None,
 ) -> list[dict[str, str]]:
     """Build chat messages for rubric-based multilingual answer evaluation."""
     lang_desc = describe_language(language)
@@ -111,11 +114,13 @@ def build_evaluation_messages(
         "- Accept technically correct explanations written in natural Telugu-English code-mixed language "
         "(either Telugu script or Romanized Telugu mixed with English technical terms), as well as other "
         "Indian code-mixed languages.\n"
+        "- Do NOT reward an answer merely for dropping technical keywords; check whether the student "
+        "demonstrates real understanding of the concepts and relationships.\n"
         "- Do NOT reward verbosity over correctness; concise, accurate answers score high.\n"
         "\n"
         "TRANSPARENT SCORING RUBRIC (each sub-score is an integer 0 to 100):\n"
         "- correctness_score (weight 40%): factual and logical correctness of the core answer.\n"
-        "- concept_coverage_score (weight 30%): share of expected concepts accurately addressed.\n"
+        "- concept_coverage_score (weight 30%): share of expected concepts accurately explained.\n"
         "- technical_accuracy_score (weight 20%): precision of technical details and trade-offs.\n"
         "- clarity_score (weight 10%): structure and understandability of the explanation "
         "(ignoring minor grammar or code-mixing quirks).\n"
@@ -123,30 +128,37 @@ def build_evaluation_messages(
         "+ 0.20 * technical_accuracy_score + 0.10 * clarity_score).\n"
         "\n"
         "Always respond with a single valid JSON object (no markdown fences, no prose outside JSON) "
-        "containing exactly these keys:\n"
+        "containing ALL of these required keys:\n"
         "- \"correctness_score\": integer 0-100\n"
+        "- \"correctness\": string (brief summary of correctness)\n"
         "- \"concept_coverage_score\": integer 0-100\n"
-        "- \"concept_coverage\": string (concise summary of concepts covered)\n"
+        "- \"concept_coverage\": string (REQUIRED non-empty summary stating which expected concepts were genuinely explained and which were not)\n"
         "- \"missing_concepts\": array of strings (empty array if none missing)\n"
         "- \"technical_accuracy_score\": integer 0-100\n"
         "- \"technical_accuracy\": string (concise assessment of technical accuracy)\n"
         "- \"clarity_score\": integer 0-100\n"
         "- \"clarity\": string (concise assessment of clarity)\n"
+        "- \"strengths\": array of 1 to 3 concise strings\n"
         "- \"improvement_suggestions\": array of 1 to 4 actionable strings\n"
+        "- \"feedback\": string (1 to 2 sentences of encouraging coaching feedback)\n"
         "- \"overall_score\": integer 0-100"
     )
 
     concepts_block = "\n".join(f"- {concept}" for concept in expected_concepts)
-    user_prompt = (
-        f"Question:\n{question}\n\n"
-        f"Expected concepts:\n{concepts_block}\n\n"
-        f"Student answer:\n{student_answer}\n\n"
-        f"Write descriptive fields and suggestions in: {lang_desc}"
-    )
+    sections: list[str] = []
+    if topic_title:
+        topic_line = f"Topic: {topic_title}"
+        if topic_subtopics:
+            topic_line += f"\nRelated subtopics/concepts: {', '.join(topic_subtopics[:12])}"
+        sections.append(topic_line)
+    sections.append(f"Question:\n{question}")
+    sections.append(f"Expected concepts (from uploaded study material):\n{concepts_block}")
+    sections.append(f"Student answer:\n{student_answer}")
+    sections.append(f"Write descriptive fields and suggestions in: {lang_desc}")
 
     return [
         {"role": "system", "content": system_prompt},
-        {"role": "user", "content": user_prompt},
+        {"role": "user", "content": "\n\n".join(sections)},
     ]
 
 

@@ -4,7 +4,7 @@
 
 SkillForge AI is a multilingual learning and interview preparation platform designed to help learners upload study materials, follow personalized roadmaps, practice adaptive technical and voice interviews, and track readiness over time.
 
-> **Current Stage:** Phase 2 — Sarvam AI Integration and Intelligence Service Layer. Learning roadmaps, PDF ingestion pipelines, and persistent progress tracking belong to later phases.
+> **Current Stage:** Phase 4 — Voice-First Multilingual Experience (`LISTEN → SPEAK → UNDERSTAND → EVALUATE → RESPOND`). Built on top of Phase 1 (Foundation), Phase 2 (Sarvam AI), and Phase 3 (Learning Engine).
 
 ---
 
@@ -136,6 +136,19 @@ python -c "import secrets; print(secrets.token_hex(32))"
 2. Copy `.env.example` to `.env` (`.env` is git-ignored) and set `SARVAM_API_KEY=<your-key>`.
 3. Optionally set `SARVAM_TTS_SPEAKER` to a valid Bulbul v4 Flash persona voice ID (format `<name>_<language>_<style>`, such as `kavitha_te_conversation` for Telugu or `simran_en_customer` for English).
 4. Start Flask (`python app.py`). Missing `SARVAM_API_KEY` will **not** prevent startup; AI endpoints return HTTP `503` with a safe configuration message until the key is added.
+
+### Phase 4: Voice Studio & Multilingual Experience
+
+- **Workflow:** `LISTEN → SPEAK → UNDERSTAND → EVALUATE → RESPOND`
+  1. Select a learning topic and practice question inside **Voice Studio**.
+  2. Click the microphone button to grant permission and record via the browser `MediaRecorder` API (supports dynamic MIME detection for `.webm`, `.ogg`, `.mp4`, and `.wav`).
+  3. Audio is uploaded via `multipart/form-data` (field `audio`) to `POST /api/ai/transcribe` (`saaras:v4`, `mode="codemix"`).
+  4. Review and edit the transcript (natural Telugu-English code-mixed answers are supported and evaluated on technical understanding, not grammar/accent).
+  5. Submit via `POST /api/learning/topics/<id>/evaluate` to save results with the deterministic weighted rubric.
+  6. Click **Listen to Feedback** or **Listen to Explanation** to synthesize audio via `POST /api/ai/speak` (`bulbul:v4-flash`) with Play, Pause, Stop, and Replay controls.
+- **Speaker & Language Configuration:** Only SDK-verified languages and Bulbul v4 Flash persona IDs are exposed in `/api/ai/status` and the Voice Studio UI. Set `SARVAM_TTS_SPEAKER` in `.env` (for example `aparna_en_edtech` for `en-IN`, `kavitha_te_conversation` for `te-IN`, or `ishita_hi_edtech` for `hi-IN`) or pick a verified persona directly in Voice Studio.
+- **Browser Compatibility:** Requires a modern browser supporting `navigator.mediaDevices.getUserMedia` and `MediaRecorder` over `localhost` or HTTPS (Chrome, Edge, Firefox, Safari). Microphone tracks stop immediately after recording, and Blob URLs are revoked automatically when replaced or on page unload.
+- **Test Status:** Automated pytest suites (`tests/test_ai.py`, `tests/test_learning.py`, `tests/test_voice.py`) mock all external Sarvam calls so zero API credits are consumed during CI. Live microphone recording requires browser interaction on the user's device.
 
 ### Phase 2 Verification Status
 
