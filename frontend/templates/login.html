@@ -1,102 +1,77 @@
 {% extends "base.html" %}
 
 {% block title %}Sign In — SkillForge AI{% endblock %}
-{% block body_class %}auth-body{% endblock %}
 
 {% block content %}
-<div class="auth-layout">
-    <header class="auth-topbar">
+<div class="auth-page">
+    <aside class="auth-aside">
         <a href="{{ url_for('pages.landing_page') }}" class="brand" aria-label="SkillForge AI Home">
             <span class="brand-mark" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-                    <path d="M12 2L20 7V17L12 22L4 17V7L12 2Z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>
-                    <path d="M12 7L16 9.5V14.5L12 17L8 14.5V9.5L12 7Z" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="1.5"/>
-                    <circle cx="12" cy="12" r="1.8" fill="currentColor"/>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
+                    <path d="M5 4H14L19 9V20H5V4Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                    <path d="M13 4V10H19" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                    <path d="M9 14H15M9 17H13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
                 </svg>
             </span>
-            <span class="brand-text">SkillForge <span class="brand-accent">AI</span></span>
+            <span>SkillForge <span class="brand-sub">AI</span></span>
         </a>
-        <a href="{{ url_for('pages.landing_page') }}" class="btn btn-ghost btn-sm">Back to home</a>
-    </header>
 
-    <main class="auth-main">
-        <div class="auth-shell">
-            <aside class="auth-info">
-                <div class="badge-pill">
-                    <span class="pulse-dot" aria-hidden="true"></span>
-                    Welcome back
+        <div class="auth-aside-copy">
+            <span class="kicker">Learner Workspace</span>
+            <h1>Pick up right where your last study session ended.</h1>
+            <p>Access your uploaded PDFs, saved roadmaps, rubric evaluations, and voice practice studio in one calm workspace.</p>
+            <ul class="auth-points">
+                <li>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <span>Strictly isolated per-account study library and progress</span>
+                </li>
+                <li>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <span>Salted password hashing and HttpOnly session cookies</span>
+                </li>
+                <li>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <span>Multilingual explanations and Telugu-English voice evaluation</span>
+                </li>
+            </ul>
+        </div>
+
+        <p style="font-size: 0.78rem; color: var(--ink-muted);">SkillForge AI · Powered by Sarvam AI</p>
+    </aside>
+
+    <main class="auth-panel">
+        <div class="auth-form-box">
+            <h2>Sign in</h2>
+            <p class="auth-form-sub">Enter your email and password to open your workspace.</p>
+
+            <div class="alert alert-error is-hidden" id="loginAlert" role="alert" style="margin-bottom: 1rem;"></div>
+
+            <form id="loginForm" class="auth-form" novalidate>
+                <div class="form-group">
+                    <label for="loginEmail">Email address</label>
+                    <input type="email" id="loginEmail" name="email" class="form-input" placeholder="you@example.com" autocomplete="email" required>
+                    <span class="field-error" id="loginEmailError"></span>
                 </div>
-                <h1>Pick up right where you left off.</h1>
-                <p>Sign in to access your SkillForge AI dashboard, track active learning paths, and review your progress preview.</p>
-                <ul class="auth-highlights">
-                    <li>
-                        <span class="check-circle" aria-hidden="true">✓</span>
-                        <span>Securely hashed credentials &amp; HttpOnly session cookies</span>
-                    </li>
-                    <li>
-                        <span class="check-circle" aria-hidden="true">✓</span>
-                        <span>Personalized learning workspace ready for Phase 2</span>
-                    </li>
-                    <li>
-                        <span class="check-circle" aria-hidden="true">✓</span>
-                        <span>Designed for multilingual &amp; voice-driven interview prep</span>
-                    </li>
-                </ul>
-            </aside>
 
-            <section class="auth-card" aria-labelledby="loginHeading">
-                <div class="auth-card-head">
-                    <h2 id="loginHeading">Sign in to your account</h2>
-                    <p>Enter your email and password to continue.</p>
+                <div class="form-group">
+                    <label for="loginPassword">Password</label>
+                    <div class="password-wrap">
+                        <input type="password" id="loginPassword" name="password" class="form-input" placeholder="Enter your password" autocomplete="current-password" required>
+                        <button type="button" class="password-toggle" data-toggle-password="loginPassword" aria-label="Show password">Show</button>
+                    </div>
+                    <span class="field-error" id="loginPasswordError"></span>
                 </div>
 
-                <div class="alert alert-error is-hidden" id="loginAlert" role="alert"></div>
+                <button type="submit" class="btn btn-primary btn-block btn-lg" id="loginSubmitBtn">
+                    <span class="btn-label">Sign In</span>
+                    <span class="btn-spinner is-hidden" aria-hidden="true"></span>
+                </button>
+            </form>
 
-                <form id="loginForm" class="auth-form" novalidate>
-                    <div class="form-group">
-                        <label for="loginEmail">Email address</label>
-                        <input
-                            type="email"
-                            id="loginEmail"
-                            name="email"
-                            class="form-input"
-                            placeholder="you@example.com"
-                            autocomplete="email"
-                            required
-                        >
-                        <span class="field-error" id="loginEmailError"></span>
-                    </div>
-
-                    <div class="form-group">
-                        <label for="loginPassword">Password</label>
-                        <div class="password-wrap">
-                            <input
-                                type="password"
-                                id="loginPassword"
-                                name="password"
-                                class="form-input"
-                                placeholder="Enter your password"
-                                autocomplete="current-password"
-                                required
-                            >
-                            <button type="button" class="password-toggle" data-toggle-password="loginPassword" aria-label="Show password">
-                                Show
-                            </button>
-                        </div>
-                        <span class="field-error" id="loginPasswordError"></span>
-                    </div>
-
-                    <button type="submit" class="btn btn-primary btn-block btn-lg" id="loginSubmitBtn">
-                        <span class="btn-label">Sign In</span>
-                        <span class="btn-spinner is-hidden" aria-hidden="true"></span>
-                    </button>
-                </form>
-
-                <p class="auth-switch">
-                    New to SkillForge AI?
-                    <a href="{{ url_for('pages.register_page') }}">Create an account</a>
-                </p>
-            </section>
+            <p class="auth-switch">
+                New to SkillForge AI?
+                <a href="{{ url_for('pages.register_page') }}">Create an account</a>
+            </p>
         </div>
     </main>
 </div>

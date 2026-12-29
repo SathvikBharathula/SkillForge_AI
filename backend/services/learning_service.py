@@ -980,6 +980,7 @@ def compute_user_progress(user_id: int) -> dict[str, Any]:
             {
                 "id": rm.id,
                 "material_id": rm.material_id,
+                "subject": rm.material.subject if rm.material else None,
                 "title": rm.title,
                 "learning_goal": rm.learning_goal,
                 "module_count": len(rm.modules),
@@ -989,12 +990,212 @@ def compute_user_progress(user_id: int) -> dict[str, Any]:
             }
         )
 
+    pending_topics = max(0, int(total_topics) - int(completed_topics))
+
+    # Module-wise progress strictly from persisted modules & topics.
+    all_modules = db.session.scalars(
+        db.select(LearningModule)
+        .where(LearningModule.user_id == user_id)
+        .order_by(LearningModule.roadmap_id.asc(), LearningModule.order_index.asc())
+    ).all()
+    module_progress = []
+    for mod in all_modules:
+        mod_total = len(mod.topics)
+        mod_done = sum(1 for t in mod.topics if t.status == "completed")
+        mod_in_prog = sum(1 for t in mod.topics if t.status == "in_progress")
+        module_progress.append(
+            {
+                "id": mod.id,
+                "roadmap_id": mod.roadmap_id,
+                "material_id": mod.material_id,
+                "title": mod.title,
+                "difficulty": mod.difficulty,
+                "estimated_minutes": mod.estimated_minutes,
+                "total_topics": mod_total,
+                "completed_topics": mod_done,
+                "in_progress_topics": mod_in_prog,
+                "completion_percent": int(round((mod_done / mod_total) * 100)) if mod_total else 0,
+            }
+        )
+
+    # Chronological score history (up to 15 most recent attempts, oldest->newest for charts).
+    history_rows = list(
+        reversed(
+            db.session.scalars(
+                db.select(AssessmentResult)
+                .where(AssessmentResult.user_id == user_id)
+                .order_by(AssessmentResult.created_at.desc())
+                .limit(15)
+            ).all()
+        )
+    )
+    score_history = [
+        {
+            "id": r.id,
+            "topic_id": r.topic_id,
+            "question_text": r.question_text[:80],
+            "overall_score": r.overall_score,
+            "correctness_score": r.correctness_score,
+            "concept_coverage_score": r.concept_coverage_score,
+            "technical_accuracy_score": r.technical_accuracy_score,
+            "clarity_score": r.clarity_score,
+            "language": r.language,
+            "created_at": r.created_at.isoformat() if r.created_at else None,
+        }
+        for r in history_rows
+    ]
+
+    # Strong vs weak areas aggregated strictly from persisted AssessmentResult rows.
+    topic_scores_raw = db.session.execute(
+        db.select(
+            LearningTopic.id,
+            LearningTopic.title,
+            func.avg(AssessmentResult.overall_score).label("avg_score"),
+            func.count(AssessmentResult.id).label("attempts"),
+        )
+        .join(AssessmentResult, AssessmentResult.topic_id == LearningTopic.id)
+        .where(AssessmentResult.user_id == user_id)
+        .group_by(LearningTopic.id, LearningTopic.title)
+        .order_by(func.avg(AssessmentResult.overall_score).desc())
+    ).all()
+    strong_areas = [
+        {"topic_id": row.id, "title": row.title, "avg_score": round(float(row.avg_score), 1), "attempts": int(row.attempts)}
+        for row in topic_scores_raw
+        if float(row.avg_score) >= 75.0
+    ][:5]
+    weak_areas = [
+        {"topic_id": row.id, "title": row.title, "avg_score": round(float(row.avg_score), 1), "attempts": int(row.attempts)}
+        for row in reversed(topic_scores_raw)
+        if float(row.avg_score) < 75.0
+    ][:5]
+
+    # Continue learning topic: prefer most recent in_progress, else first unfinished topic.
+    continue_record = db.session.scalar(
+        db.select(LearningTopic)
+        .where(LearningTopic.user_id == user_id, LearningTopic.status == "in_progress")
+        .order_by(LearningTopic.updated_at.desc())
+    )
+    if continue_record is None and unfinished_topics:
+        continue_record = unfinished_topics[0]
+    continue_topic = (
+        {
+            **continue_record.to_dict(),
+            "module_title": continue_record.module.title if continue_record.module else None,
+        }
+        if continue_record is not None
+        else None
+    )
+
+    # Deterministic recommended next action based on actual persisted state.
+    materials_recent = db.session.scalars(
+        db.select(LearningMaterial)
+        .where(LearningMaterial.user_id == user_id)
+        .order_by(LearningMaterial.created_at.desc())
+        .limit(5)
+    ).all()
+    if total_documents == 0:
+        recommended_action = {
+            "type": "upload",
+            "title": "Upload your first study PDF",
+            "description": "Add lecture notes, exam guides, or documentation to build a grounded roadmap.",
+            "cta": "Go to Library",
+            "target_view": "materials",
+        }
+    elif processed_documents == 0:
+        recommended_action = {
+            "type": "process",
+            "title": "Analyze your uploaded material",
+            "description": "Extract real units, chapters, and topics with Sarvam 105B so you can generate a roadmap.",
+            "cta": "Open Library",
+            "target_view": "materials",
+        }
+    elif len(roadmaps) == 0:
+        recommended_action = {
+            "type": "roadmap",
+            "title": "Generate your learning roadmap",
+            "description": "Turn your analyzed chapters into an ordered study plan matched to your goal.",
+            "cta": "Build Roadmap",
+            "target_view": "materials",
+        }
+    elif continue_topic is not None:
+        recommended_action = {
+            "type": "study",
+            "title": f"Continue: {continue_topic['title']}",
+            "description": (
+                f"Resume in {continue_topic['module_title']}."
+                if continue_topic.get("module_title")
+                else "Read the grounded explanation and practice an evaluation question."
+            ),
+            "cta": "Resume Topic",
+            "target_view": "study",
+            "topic_id": continue_topic["id"],
+        }
+    else:
+        recommended_action = {
+            "type": "complete",
+            "title": "All roadmap topics completed",
+            "description": "Review weak areas in Analytics or upload a new study PDF to keep going.",
+            "cta": "View Analytics",
+            "target_view": "analytics",
+        }
+
+    # Chronological activity feed built purely from real DB records.
+    activity_events: list[dict[str, Any]] = []
+    for mat in materials_recent:
+        activity_events.append(
+            {
+                "kind": "material",
+                "title": f"Uploaded {mat.title}",
+                "detail": f"{mat.page_count} pages · {mat.processing_status}",
+                "timestamp": mat.created_at.isoformat() if mat.created_at else None,
+            }
+        )
+    for rm in roadmaps[:4]:
+        activity_events.append(
+            {
+                "kind": "roadmap",
+                "title": f"Created roadmap: {rm.title}",
+                "detail": f"{len(rm.modules)} modules",
+                "timestamp": rm.created_at.isoformat() if rm.created_at else None,
+            }
+        )
+    for r in recent_results[:6]:
+        activity_events.append(
+            {
+                "kind": "assessment",
+                "title": f"Evaluated answer · {r.overall_score}/100",
+                "detail": r.question_text[:80],
+                "timestamp": r.created_at.isoformat() if r.created_at else None,
+            }
+        )
+    done_progress = db.session.scalars(
+        db.select(LearningProgress)
+        .where(
+            LearningProgress.user_id == user_id,
+            LearningProgress.status == "completed",
+            LearningProgress.completed_at.is_not(None),
+        )
+        .order_by(LearningProgress.completed_at.desc())
+        .limit(5)
+    ).all()
+    for pr in done_progress:
+        activity_events.append(
+            {
+                "kind": "completed",
+                "title": f"Completed {pr.topic.title if pr.topic else 'topic'}",
+                "detail": "Marked complete",
+                "timestamp": pr.completed_at.isoformat() if pr.completed_at else None,
+            }
+        )
+    activity_events.sort(key=lambda e: e["timestamp"] or "", reverse=True)
+
     return {
         "total_documents": int(total_documents),
         "processed_documents": int(processed_documents),
         "total_modules": int(total_modules),
         "total_topics": int(total_topics),
         "completed_topics": int(completed_topics),
+        "pending_topics": pending_topics,
         "in_progress_topics": int(in_progress_topics),
         "assessment_attempts": int(assessment_attempts),
         "average_score": average_score,
@@ -1002,4 +1203,11 @@ def compute_user_progress(user_id: int) -> dict[str, Any]:
         "recent_results": [r.to_dict() for r in recent_results],
         "unfinished_topics": [t.to_dict() for t in unfinished_topics],
         "roadmaps": roadmap_summaries,
+        "module_progress": module_progress,
+        "score_history": score_history,
+        "strong_areas": strong_areas,
+        "weak_areas": weak_areas,
+        "continue_topic": continue_topic,
+        "recommended_next_action": recommended_action,
+        "activity_history": activity_events[:10],
     }

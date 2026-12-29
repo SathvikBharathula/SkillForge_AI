@@ -1,136 +1,93 @@
 {% extends "base.html" %}
 
 {% block title %}Create Account — SkillForge AI{% endblock %}
-{% block body_class %}auth-body{% endblock %}
 
 {% block content %}
-<div class="auth-layout">
-    <header class="auth-topbar">
+<div class="auth-page">
+    <aside class="auth-aside">
         <a href="{{ url_for('pages.landing_page') }}" class="brand" aria-label="SkillForge AI Home">
             <span class="brand-mark" aria-hidden="true">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
-                    <path d="M12 2L20 7V17L12 22L4 17V7L12 2Z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>
-                    <path d="M12 7L16 9.5V14.5L12 17L8 14.5V9.5L12 7Z" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="1.5"/>
-                    <circle cx="12" cy="12" r="1.8" fill="currentColor"/>
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none">
+                    <path d="M5 4H14L19 9V20H5V4Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                    <path d="M13 4V10H19" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                    <path d="M9 14H15M9 17H13" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
                 </svg>
             </span>
-            <span class="brand-text">SkillForge <span class="brand-accent">AI</span></span>
+            <span>SkillForge <span class="brand-sub">AI</span></span>
         </a>
-        <a href="{{ url_for('pages.landing_page') }}" class="btn btn-ghost btn-sm">Back to home</a>
-    </header>
 
-    <main class="auth-main">
-        <div class="auth-shell">
-            <aside class="auth-info">
-                <div class="badge-pill">
-                    <span class="pulse-dot" aria-hidden="true"></span>
-                    Learn. Practice. Prove your skills.
+        <div class="auth-aside-copy">
+            <span class="kicker">Get Started</span>
+            <h1>Build a study plan grounded in your own notes.</h1>
+            <p>Create your account to upload PDFs, generate structured roadmaps, and practice technical answers by text or voice.</p>
+            <ul class="auth-points">
+                <li>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <span>Real persisted analytics — never hardcoded sample numbers</span>
+                </li>
+                <li>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <span>Voice Studio with Saaras STT and Bulbul TTS</span>
+                </li>
+                <li>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 6L9 17l-5-5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <span>Zero plain-text passwords — secure credential storage</span>
+                </li>
+            </ul>
+        </div>
+
+        <p style="font-size: 0.78rem; color: var(--ink-muted);">SkillForge AI · Learn. Practice. Prove your skills.</p>
+    </aside>
+
+    <main class="auth-panel">
+        <div class="auth-form-box">
+            <h2>Create your account</h2>
+            <p class="auth-form-sub">Start organizing your study materials in seconds.</p>
+
+            <div class="alert alert-error is-hidden" id="registerAlert" role="alert" style="margin-bottom: 1rem;"></div>
+
+            <form id="registerForm" class="auth-form" novalidate>
+                <div class="form-group">
+                    <label for="registerUsername">Username</label>
+                    <input type="text" id="registerUsername" name="username" class="form-input" placeholder="e.g. aarav_dev" autocomplete="username" required>
+                    <span class="field-hint">3–30 characters: letters, numbers, underscores, or hyphens.</span>
+                    <span class="field-error" id="registerUsernameError"></span>
                 </div>
-                <h1>Start building your skill portfolio.</h1>
-                <p>Create your free account in seconds and explore your SkillForge AI dashboard foundation.</p>
-                <ul class="auth-highlights">
-                    <li>
-                        <span class="check-circle" aria-hidden="true">✓</span>
-                        <span>Zero plain-text passwords — salted cryptographic hashing</span>
-                    </li>
-                    <li>
-                        <span class="check-circle" aria-hidden="true">✓</span>
-                        <span>Ready for PDF uploads and roadmap generation in Phase 2</span>
-                    </li>
-                    <li>
-                        <span class="check-circle" aria-hidden="true">✓</span>
-                        <span>Built for desktop and mobile learners</span>
-                    </li>
-                </ul>
-            </aside>
 
-            <section class="auth-card" aria-labelledby="registerHeading">
-                <div class="auth-card-head">
-                    <h2 id="registerHeading">Create your account</h2>
-                    <p>Join SkillForge AI and open your learner workspace.</p>
+                <div class="form-group">
+                    <label for="registerEmail">Email address</label>
+                    <input type="email" id="registerEmail" name="email" class="form-input" placeholder="you@example.com" autocomplete="email" required>
+                    <span class="field-error" id="registerEmailError"></span>
                 </div>
 
-                <div class="alert alert-error is-hidden" id="registerAlert" role="alert"></div>
-
-                <form id="registerForm" class="auth-form" novalidate>
-                    <div class="form-group">
-                        <label for="registerUsername">Username</label>
-                        <input
-                            type="text"
-                            id="registerUsername"
-                            name="username"
-                            class="form-input"
-                            placeholder="e.g. aarav_dev"
-                            autocomplete="username"
-                            required
-                        >
-                        <span class="field-hint">3–30 characters: letters, numbers, underscores, or hyphens.</span>
-                        <span class="field-error" id="registerUsernameError"></span>
+                <div class="form-group">
+                    <label for="registerPassword">Password</label>
+                    <div class="password-wrap">
+                        <input type="password" id="registerPassword" name="password" class="form-input" placeholder="At least 8 characters" autocomplete="new-password" required>
+                        <button type="button" class="password-toggle" data-toggle-password="registerPassword" aria-label="Show password">Show</button>
                     </div>
+                    <span class="field-error" id="registerPasswordError"></span>
+                </div>
 
-                    <div class="form-group">
-                        <label for="registerEmail">Email address</label>
-                        <input
-                            type="email"
-                            id="registerEmail"
-                            name="email"
-                            class="form-input"
-                            placeholder="you@example.com"
-                            autocomplete="email"
-                            required
-                        >
-                        <span class="field-error" id="registerEmailError"></span>
+                <div class="form-group">
+                    <label for="registerConfirmPassword">Confirm password</label>
+                    <div class="password-wrap">
+                        <input type="password" id="registerConfirmPassword" name="confirm_password" class="form-input" placeholder="Re-enter your password" autocomplete="new-password" required>
+                        <button type="button" class="password-toggle" data-toggle-password="registerConfirmPassword" aria-label="Show password">Show</button>
                     </div>
+                    <span class="field-error" id="registerConfirmPasswordError"></span>
+                </div>
 
-                    <div class="form-group">
-                        <label for="registerPassword">Password</label>
-                        <div class="password-wrap">
-                            <input
-                                type="password"
-                                id="registerPassword"
-                                name="password"
-                                class="form-input"
-                                placeholder="At least 8 characters"
-                                autocomplete="new-password"
-                                required
-                            >
-                            <button type="button" class="password-toggle" data-toggle-password="registerPassword" aria-label="Show password">
-                                Show
-                            </button>
-                        </div>
-                        <span class="field-error" id="registerPasswordError"></span>
-                    </div>
+                <button type="submit" class="btn btn-primary btn-block btn-lg" id="registerSubmitBtn">
+                    <span class="btn-label">Create Account</span>
+                    <span class="btn-spinner is-hidden" aria-hidden="true"></span>
+                </button>
+            </form>
 
-                    <div class="form-group">
-                        <label for="registerConfirmPassword">Confirm password</label>
-                        <div class="password-wrap">
-                            <input
-                                type="password"
-                                id="registerConfirmPassword"
-                                name="confirm_password"
-                                class="form-input"
-                                placeholder="Re-enter your password"
-                                autocomplete="new-password"
-                                required
-                            >
-                            <button type="button" class="password-toggle" data-toggle-password="registerConfirmPassword" aria-label="Show password">
-                                Show
-                            </button>
-                        </div>
-                        <span class="field-error" id="registerConfirmPasswordError"></span>
-                    </div>
-
-                    <button type="submit" class="btn btn-primary btn-block btn-lg" id="registerSubmitBtn">
-                        <span class="btn-label">Create Account</span>
-                        <span class="btn-spinner is-hidden" aria-hidden="true"></span>
-                    </button>
-                </form>
-
-                <p class="auth-switch">
-                    Already have an account?
-                    <a href="{{ url_for('pages.login_page') }}">Sign in</a>
-                </p>
-            </section>
+            <p class="auth-switch">
+                Already have an account?
+                <a href="{{ url_for('pages.login_page') }}">Sign in</a>
+            </p>
         </div>
     </main>
 </div>
