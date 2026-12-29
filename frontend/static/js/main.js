@@ -499,6 +499,287 @@
         }
     }
 
+    /* ----------------------------------------------------------------------
+       Phase 2: Sarvam AI Playground (safe DOM rendering only — no innerHTML)
+       ---------------------------------------------------------------------- */
+    function initAiTabs() {
+        const tabs = document.querySelectorAll("[data-ai-tab]");
+        const panels = document.querySelectorAll("[data-ai-panel]");
+        if (!tabs.length) return;
+
+        tabs.forEach(function (tab) {
+            tab.addEventListener("click", function () {
+                const target = tab.getAttribute("data-ai-tab");
+                tabs.forEach(function (t) {
+                    const active = t === tab;
+                    t.classList.toggle("is-active", active);
+                    t.setAttribute("aria-selected", String(active));
+                });
+                panels.forEach(function (panel) {
+                    panel.classList.toggle("is-hidden", panel.getAttribute("data-ai-panel") !== target);
+                });
+            });
+        });
+    }
+
+    async function loadAiStatus() {
+        const pill = document.getElementById("aiStatusPill");
+        const label = document.getElementById("aiStatusLabel");
+        const chatEl = document.getElementById("aiChatModel");
+        const sttEl = document.getElementById("aiSttModel");
+        const ttsEl = document.getElementById("aiTtsModel");
+        if (!pill || !label) return;
+
+        try {
+            const result = await fetchJson("/api/ai/status", { method: "GET" });
+            if (!result.ok || !result.data.ai) {
+                label.textContent = "Status unavailable";
+                return;
+            }
+            const info = result.data.ai;
+            const models = info.models || {};
+            if (chatEl) chatEl.textContent = models.chat || "—";
+            if (sttEl) sttEl.textContent = models.stt || "—";
+            if (ttsEl) ttsEl.textContent = models.tts || "—";
+
+            pill.classList.toggle("is-ready", Boolean(info.configured));
+            pill.classList.toggle("is-missing", !info.configured);
+            label.textContent = info.configured
+                ? "Sarvam AI Configured"
+                : "API Key Not Configured";
+        } catch (_err) {
+            label.textContent = "Status check failed";
+        }
+    }
+
+    function appendTextBlock(container, heading, text) {
+        const block = createEl("div", "ai-block");
+        block.appendChild(createEl("h4", "", heading));
+        block.appendChild(createEl("p", "", text));
+        container.appendChild(block);
+    }
+
+    function appendChipBlock(container, heading, items) {
+        const block = createEl("div", "ai-block");
+        block.appendChild(createEl("h4", "", heading));
+        const list = createEl("div", "ai-chip-list");
+        (items || []).forEach(function (item) {
+            list.appendChild(createEl("span", "tag tag-teal", item));
+        });
+        if (!items || !items.length) {
+            list.appendChild(createEl("span", "empty-note", "None"));
+        }
+        block.appendChild(list);
+        container.appendChild(block);
+    }
+
+    function appendBulletBlock(container, heading, items) {
+        const block = createEl("div", "ai-block");
+        block.appendChild(createEl("h4", "", heading));
+        const ul = createEl("ul", "ai-bullet-list");
+        (items || []).forEach(function (item) {
+            ul.appendChild(createEl("li", "", item));
+        });
+        block.appendChild(ul);
+        container.appendChild(block);
+    }
+
+    function initAiExplainForm() {
+        const form = document.getElementById("aiExplainForm");
+        if (!form) return;
+
+        const topicInput = document.getElementById("aiExplainTopic");
+        const langSelect = document.getElementById("aiExplainLanguage");
+        const contextInput = document.getElementById("aiExplainContext");
+        const btn = document.getElementById("aiExplainBtn");
+        const errorBox = document.getElementById("aiExplainError");
+        const output = document.getElementById("aiExplainOutput");
+
+        form.addEventListener("submit", async function (event) {
+            event.preventDefault();
+            setAlert(errorBox, "");
+            output.textContent = "";
+            output.classList.add("is-hidden");
+
+            const topic = topicInput.value.trim();
+            if (!topic) {
+                setAlert(errorBox, "Please enter a topic to explain.");
+                return;
+            }
+
+            setButtonLoading(btn, true, "Generating...", "Generate Explanation");
+            try {
+                const result = await fetchJson("/api/ai/explain", {
+                    method: "POST",
+                    body: JSON.stringify({
+                        topic,
+                        language: langSelect.value,
+                        context: contextInput.value.trim(),
+                    }),
+                });
+                if (!result.ok) {
+                    setAlert(errorBox, result.data.message || "Could not generate explanation.");
+                    return;
+                }
+                const exp = result.data.explanation || {};
+                appendTextBlock(output, "Simple Explanation", exp.simple_explanation || "");
+                appendTextBlock(output, "Technical Explanation", exp.technical_explanation || "");
+                appendTextBlock(output, "Practical Example", exp.practical_example || "");
+                appendChipBlock(output, "Important Concepts", exp.important_concepts || []);
+                appendTextBlock(output, "Short Recap", exp.short_recap || "");
+                output.classList.remove("is-hidden");
+            } catch (_err) {
+                setAlert(errorBox, "Network error while requesting explanation.");
+            } finally {
+                setButtonLoading(btn, false, "Generating...", "Generate Explanation");
+            }
+        });
+    }
+
+    function initAiQuestionsForm() {
+        const form = document.getElementById("aiQuestionsForm");
+        if (!form) return;
+
+        const topicInput = document.getElementById("aiQuestionsTopic");
+        const diffSelect = document.getElementById("aiQuestionsDifficulty");
+        const countInput = document.getElementById("aiQuestionsCount");
+        const contextInput = document.getElementById("aiQuestionsContext");
+        const btn = document.getElementById("aiQuestionsBtn");
+        const errorBox = document.getElementById("aiQuestionsError");
+        const output = document.getElementById("aiQuestionsOutput");
+
+        form.addEventListener("submit", async function (event) {
+            event.preventDefault();
+            setAlert(errorBox, "");
+            output.textContent = "";
+            output.classList.add("is-hidden");
+
+            const topic = topicInput.value.trim();
+            const count = Number.parseInt(countInput.value, 10);
+            if (!topic) {
+                setAlert(errorBox, "Please enter a topic.");
+                return;
+            }
+            if (Number.isNaN(count) || count < 1 || count > 5) {
+                setAlert(errorBox, "Please choose a count between 1 and 5.");
+                return;
+            }
+
+            setButtonLoading(btn, true, "Generating...", "Generate Questions");
+            try {
+                const result = await fetchJson("/api/ai/questions", {
+                    method: "POST",
+                    body: JSON.stringify({
+                        topic,
+                        difficulty: diffSelect.value,
+                        count,
+                        context: contextInput.value.trim(),
+                    }),
+                });
+                if (!result.ok) {
+                    setAlert(errorBox, result.data.message || "Could not generate questions.");
+                    return;
+                }
+                const questions = (result.data.data && result.data.data.questions) || [];
+                questions.forEach(function (q, index) {
+                    const card = createEl("article", "ai-question-card");
+                    card.appendChild(createEl("h4", "", `Q${index + 1}. ${q.question}`));
+                    appendChipBlock(card, "Expected Concepts", q.expected_concepts || []);
+                    appendBulletBlock(card, "Reference Points", q.reference_points || []);
+                    output.appendChild(card);
+                });
+                output.classList.remove("is-hidden");
+            } catch (_err) {
+                setAlert(errorBox, "Network error while generating questions.");
+            } finally {
+                setButtonLoading(btn, false, "Generating...", "Generate Questions");
+            }
+        });
+    }
+
+    function initAiEvaluateForm() {
+        const form = document.getElementById("aiEvaluateForm");
+        if (!form) return;
+
+        const questionInput = document.getElementById("aiEvalQuestion");
+        const conceptsInput = document.getElementById("aiEvalConcepts");
+        const langSelect = document.getElementById("aiEvalLanguage");
+        const answerInput = document.getElementById("aiEvalAnswer");
+        const btn = document.getElementById("aiEvaluateBtn");
+        const errorBox = document.getElementById("aiEvaluateError");
+        const output = document.getElementById("aiEvaluateOutput");
+
+        form.addEventListener("submit", async function (event) {
+            event.preventDefault();
+            setAlert(errorBox, "");
+            output.textContent = "";
+            output.classList.add("is-hidden");
+
+            const question = questionInput.value.trim();
+            const expectedConcepts = conceptsInput.value
+                .split(",")
+                .map(function (part) { return part.trim(); })
+                .filter(Boolean);
+            const studentAnswer = answerInput.value.trim();
+
+            if (!question || !expectedConcepts.length || !studentAnswer) {
+                setAlert(errorBox, "Please fill in the question, expected concepts, and student answer.");
+                return;
+            }
+
+            setButtonLoading(btn, true, "Evaluating...", "Evaluate Answer");
+            try {
+                const result = await fetchJson("/api/ai/evaluate", {
+                    method: "POST",
+                    body: JSON.stringify({
+                        question,
+                        expected_concepts: expectedConcepts,
+                        student_answer: studentAnswer,
+                        language: langSelect.value,
+                    }),
+                });
+                if (!result.ok) {
+                    setAlert(errorBox, result.data.message || "Could not evaluate answer.");
+                    return;
+                }
+                const ev = result.data.evaluation || {};
+                const scoreGrid = createEl("div", "ai-score-grid");
+                [
+                    { label: "Overall", value: `${ev.overall_score ?? 0}/100`, overall: true },
+                    { label: "Correctness", value: `${ev.correctness_score ?? 0}` },
+                    { label: "Coverage", value: `${ev.concept_coverage_score ?? 0}` },
+                    { label: "Accuracy", value: `${ev.technical_accuracy_score ?? 0}` },
+                    { label: "Clarity", value: `${ev.clarity_score ?? 0}` },
+                ].forEach(function (entry) {
+                    const box = createEl("div", entry.overall ? "ai-score-box is-overall" : "ai-score-box");
+                    box.appendChild(createEl("strong", "", entry.value));
+                    box.appendChild(createEl("span", "", entry.label));
+                    scoreGrid.appendChild(box);
+                });
+                output.appendChild(scoreGrid);
+                appendTextBlock(output, "Concept Coverage", ev.concept_coverage || "");
+                appendChipBlock(output, "Missing Concepts", ev.missing_concepts || []);
+                appendTextBlock(output, "Technical Accuracy", ev.technical_accuracy || "");
+                appendTextBlock(output, "Clarity", ev.clarity || "");
+                appendBulletBlock(output, "Improvement Suggestions", ev.improvement_suggestions || []);
+                output.classList.remove("is-hidden");
+            } catch (_err) {
+                setAlert(errorBox, "Network error while evaluating answer.");
+            } finally {
+                setButtonLoading(btn, false, "Evaluating...", "Evaluate Answer");
+            }
+        });
+    }
+
+    function initAiPlayground() {
+        if (!document.getElementById("ai-playground")) return;
+        initAiTabs();
+        loadAiStatus();
+        initAiExplainForm();
+        initAiQuestionsForm();
+        initAiEvaluateForm();
+    }
+
     document.addEventListener("DOMContentLoaded", function () {
         initLandingNavigation();
         initScrollReveal();
@@ -508,5 +789,6 @@
         initDashboardSidebar();
         initLogout();
         initDashboard();
+        initAiPlayground();
     });
 })();

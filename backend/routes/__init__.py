@@ -5,6 +5,7 @@ from __future__ import annotations
 from flask import Blueprint, Flask, redirect, render_template, url_for
 from flask.typing import ResponseReturnValue
 
+from backend.routes.ai_routes import ai_bp
 from backend.routes.auth_routes import auth_bp, get_authenticated_user
 from backend.routes.dashboard_routes import dashboard_bp
 from backend.routes.health_routes import health_bp
@@ -48,4 +49,5 @@ def register_blueprints(app: Flask) -> None:
     app.register_blueprint(health_bp)
     app.register_blueprint(auth_bp)
     app.register_blueprint(dashboard_bp)
+    app.register_blueprint(ai_bp)
     app.register_blueprint(pages_bp)

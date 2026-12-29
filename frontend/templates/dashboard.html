@@ -52,6 +52,13 @@
                 </svg>
                 <span>Next Steps</span>
             </a>
+            <a href="#ai-playground" class="sidebar-link">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M12 2L14.2 8.2L20.5 10.5L14.2 12.8L12 19L9.8 12.8L3.5 10.5L9.8 8.2L12 2Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                </svg>
+                <span>AI Playground</span>
+                <span class="pill-soon pill-live">P2</span>
+            </a>
 
             <span class="sidebar-section-label">Coming Soon</span>
             <div class="sidebar-link is-disabled" aria-disabled="true">
@@ -223,6 +230,139 @@
                     </div>
                 </section>
             </div>
+
+            <!-- Phase 2: Sarvam AI Playground & Status -->
+            <section class="dash-card ai-playground-card" id="ai-playground" aria-labelledby="aiPlaygroundHeading">
+                <div class="dash-card-head ai-playground-head">
+                    <div>
+                        <h2 id="aiPlaygroundHeading">Sarvam AI Playground</h2>
+                        <p class="dash-card-sub">Phase 2 server-side integration check for explanations, question generation, and multilingual evaluation.</p>
+                    </div>
+                    <span class="ai-status-pill" id="aiStatusPill">
+                        <span class="ai-status-dot" id="aiStatusDot" aria-hidden="true"></span>
+                        <span id="aiStatusLabel">Checking status...</span>
+                    </span>
+                </div>
+
+                <div class="ai-models-row" id="aiModelsRow">
+                    <span class="tag">Chat: <strong id="aiChatModel">—</strong></span>
+                    <span class="tag">STT: <strong id="aiSttModel">—</strong></span>
+                    <span class="tag">TTS: <strong id="aiTtsModel">—</strong></span>
+                </div>
+
+                <div class="ai-tabs" role="tablist" aria-label="AI playground tools">
+                    <button type="button" class="ai-tab is-active" data-ai-tab="explain" role="tab" aria-selected="true">Explain Topic</button>
+                    <button type="button" class="ai-tab" data-ai-tab="questions" role="tab" aria-selected="false">Generate Questions</button>
+                    <button type="button" class="ai-tab" data-ai-tab="evaluate" role="tab" aria-selected="false">Evaluate Answer</button>
+                </div>
+
+                <!-- Explain Panel -->
+                <div class="ai-panel" data-ai-panel="explain">
+                    <form id="aiExplainForm" class="ai-form" novalidate>
+                        <div class="ai-form-grid">
+                            <div class="form-group">
+                                <label for="aiExplainTopic">Topic</label>
+                                <input type="text" id="aiExplainTopic" class="form-input" placeholder="e.g. Database Indexing" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="aiExplainLanguage">Language</label>
+                                <select id="aiExplainLanguage" class="form-input form-select">
+                                    <option value="en-IN">English (India)</option>
+                                    <option value="te-en">Telugu-English (Tenglish)</option>
+                                    <option value="te-IN">Telugu</option>
+                                    <option value="hi-en">Hindi-English (Hinglish)</option>
+                                    <option value="hi-IN">Hindi</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="aiExplainContext">Context (optional)</label>
+                            <textarea id="aiExplainContext" class="form-input form-textarea" rows="2" placeholder="Optional syllabus notes or focus area..."></textarea>
+                        </div>
+                        <div class="ai-actions-row">
+                            <button type="submit" class="btn btn-primary btn-sm" id="aiExplainBtn">
+                                <span class="btn-label">Generate Explanation</span>
+                                <span class="btn-spinner is-hidden" aria-hidden="true"></span>
+                            </button>
+                        </div>
+                    </form>
+                    <div class="alert alert-error is-hidden" id="aiExplainError" role="alert"></div>
+                    <div class="ai-output is-hidden" id="aiExplainOutput"></div>
+                </div>
+
+                <!-- Questions Panel -->
+                <div class="ai-panel is-hidden" data-ai-panel="questions">
+                    <form id="aiQuestionsForm" class="ai-form" novalidate>
+                        <div class="ai-form-grid-3">
+                            <div class="form-group">
+                                <label for="aiQuestionsTopic">Topic</label>
+                                <input type="text" id="aiQuestionsTopic" class="form-input" placeholder="e.g. REST API Design" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="aiQuestionsDifficulty">Difficulty</label>
+                                <select id="aiQuestionsDifficulty" class="form-input form-select">
+                                    <option value="easy">Easy</option>
+                                    <option value="medium" selected>Medium</option>
+                                    <option value="hard">Hard</option>
+                                </select>
+                            </div>
+                            <div class="form-group">
+                                <label for="aiQuestionsCount">Count (1–5)</label>
+                                <input type="number" id="aiQuestionsCount" class="form-input" min="1" max="5" value="2" required>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="aiQuestionsContext">Context (optional)</label>
+                            <textarea id="aiQuestionsContext" class="form-input form-textarea" rows="2" placeholder="Optional role level or tech stack..."></textarea>
+                        </div>
+                        <div class="ai-actions-row">
+                            <button type="submit" class="btn btn-primary btn-sm" id="aiQuestionsBtn">
+                                <span class="btn-label">Generate Questions</span>
+                                <span class="btn-spinner is-hidden" aria-hidden="true"></span>
+                            </button>
+                        </div>
+                    </form>
+                    <div class="alert alert-error is-hidden" id="aiQuestionsError" role="alert"></div>
+                    <div class="ai-output is-hidden" id="aiQuestionsOutput"></div>
+                </div>
+
+                <!-- Evaluate Panel -->
+                <div class="ai-panel is-hidden" data-ai-panel="evaluate">
+                    <form id="aiEvaluateForm" class="ai-form" novalidate>
+                        <div class="form-group">
+                            <label for="aiEvalQuestion">Question</label>
+                            <input type="text" id="aiEvalQuestion" class="form-input" placeholder="e.g. Why do we use database indexes?" required>
+                        </div>
+                        <div class="ai-form-grid">
+                            <div class="form-group">
+                                <label for="aiEvalConcepts">Expected Concepts (comma-separated)</label>
+                                <input type="text" id="aiEvalConcepts" class="form-input" placeholder="faster lookups, B-tree, write overhead" required>
+                            </div>
+                            <div class="form-group">
+                                <label for="aiEvalLanguage">Feedback Language</label>
+                                <select id="aiEvalLanguage" class="form-input form-select">
+                                    <option value="en-IN">English (India)</option>
+                                    <option value="te-en">Telugu-English (Tenglish)</option>
+                                    <option value="te-IN">Telugu</option>
+                                    <option value="hi-en">Hindi-English (Hinglish)</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="aiEvalAnswer">Student Answer (English or Telugu-English code-mix accepted)</label>
+                            <textarea id="aiEvalAnswer" class="form-input form-textarea" rows="3" placeholder="e.g. Index use chesthe full table scan lekunda data fast ga fetch cheyyachu, kaani writes koncham slow avuthayi." required></textarea>
+                        </div>
+                        <div class="ai-actions-row">
+                            <button type="submit" class="btn btn-primary btn-sm" id="aiEvaluateBtn">
+                                <span class="btn-label">Evaluate Answer</span>
+                                <span class="btn-spinner is-hidden" aria-hidden="true"></span>
+                            </button>
+                        </div>
+                    </form>
+                    <div class="alert alert-error is-hidden" id="aiEvaluateError" role="alert"></div>
+                    <div class="ai-output is-hidden" id="aiEvaluateOutput"></div>
+                </div>
+            </section>
         </main>
     </div>
 </div>

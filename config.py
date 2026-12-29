@@ -35,6 +35,19 @@ class BaseConfig:
     UPLOAD_FOLDER = str(UPLOAD_DIR)
     ALLOWED_EXTENSIONS = frozenset({"pdf", "txt", "md", "docx"})
     MAX_CONTENT_LENGTH = int(os.environ.get("MAX_CONTENT_LENGTH_MB", "16")) * 1024 * 1024
+    MAX_AUDIO_FILE_SIZE = 10 * 1024 * 1024
+
+    # Sarvam AI configuration (missing key must not prevent Flask startup)
+    SARVAM_API_KEY = os.environ.get("SARVAM_API_KEY", "").strip()
+    SARVAM_CHAT_MODEL = os.environ.get("SARVAM_CHAT_MODEL", "sarvam-105b").strip() or "sarvam-105b"
+    SARVAM_STT_MODEL = os.environ.get("SARVAM_STT_MODEL", "saaras:v4").strip() or "saaras:v4"
+    SARVAM_TTS_MODEL = os.environ.get("SARVAM_TTS_MODEL", "bulbul:v4-flash").strip() or "bulbul:v4-flash"
+    SARVAM_TTS_SPEAKER = os.environ.get("SARVAM_TTS_SPEAKER", "").strip()
+    SARVAM_API_BASE_URL = (
+        os.environ.get("SARVAM_API_BASE_URL", "https://api.sarvam.ai").strip().rstrip("/")
+        or "https://api.sarvam.ai"
+    )
+    SARVAM_REQUEST_TIMEOUT = float(os.environ.get("SARVAM_REQUEST_TIMEOUT", "60"))
 
     # Session security defaults
     SESSION_COOKIE_NAME = "skillforge_session"
@@ -67,6 +80,9 @@ class TestingConfig(BaseConfig):
     SECRET_KEY = "skillforge-test-secret-key"
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
     WTF_CSRF_ENABLED = False
+    # Never inherit real API credentials into automated tests.
+    SARVAM_API_KEY = ""
+    SARVAM_TTS_SPEAKER = ""
 
 
 class ProductionConfig(BaseConfig):
