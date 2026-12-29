@@ -89,6 +89,120 @@
         }
     }
 
+    function formatDurationMinutes(minutes) {
+        const mins = Math.max(0, Math.round(Number(minutes) || 0));
+        if (mins < 60) return `${mins} min`;
+        const h = Math.floor(mins / 60);
+        const m = mins % 60;
+        return m ? `${h}h ${m}m` : `${h}h`;
+    }
+
+    function setUploadPanelOpen(isOpen) {
+        const panel = document.getElementById("leUploadPanel");
+        const toggleBtn = document.getElementById("leToggleUploadBtn");
+        if (!panel) return;
+        panel.classList.toggle("is-hidden", !isOpen);
+        if (toggleBtn) {
+            toggleBtn.setAttribute("aria-expanded", String(Boolean(isOpen)));
+            toggleBtn.textContent = isOpen ? "Hide Upload" : "Upload PDF";
+        }
+    }
+
+    function updateRoadmapSectionVisibility() {
+        const section = document.getElementById("leRoadmapSection");
+        const genBox = document.getElementById("leRoadmapGenBox");
+        const viewBox = document.getElementById("leRoadmapView");
+        if (!section) return;
+        const hasGen = genBox && !genBox.classList.contains("is-hidden");
+        const hasView = viewBox && !viewBox.classList.contains("is-hidden");
+        section.classList.toggle("is-hidden", !(hasGen || hasView));
+    }
+
+    function updateToggleAllChaptersButton() {
+        const btn = document.getElementById("leToggleAllChaptersBtn");
+        const list = document.getElementById("leChaptersList");
+        if (!btn || !list) return;
+        const items = list.querySelectorAll("details.chapter-accordion");
+        if (!items.length) {
+            btn.classList.add("is-hidden");
+            return;
+        }
+        btn.classList.remove("is-hidden");
+        const allOpen = Array.from(items).every(function (d) { return d.open; });
+        btn.textContent = allOpen ? "Collapse All" : "Expand All";
+    }
+
+    function createChevronSvg() {
+        const ns = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(ns, "svg");
+        svg.setAttribute("width", "16");
+        svg.setAttribute("height", "16");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("fill", "none");
+        svg.setAttribute("aria-hidden", "true");
+        svg.classList.add("accordion-chevron");
+        const path = document.createElementNS(ns, "path");
+        path.setAttribute("d", "M6 9l6 6 6-6");
+        path.setAttribute("stroke", "currentColor");
+        path.setAttribute("stroke-width", "2");
+        path.setAttribute("stroke-linecap", "round");
+        path.setAttribute("stroke-linejoin", "round");
+        svg.appendChild(path);
+        return svg;
+    }
+
+    function createTopicStatusIcon(status) {
+        const ns = "http://www.w3.org/2000/svg";
+        const svg = document.createElementNS(ns, "svg");
+        svg.setAttribute("width", "16");
+        svg.setAttribute("height", "16");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("fill", "none");
+        svg.setAttribute("aria-hidden", "true");
+        svg.classList.add("topic-status-icon");
+        if (status === "completed") {
+            svg.classList.add("is-completed");
+            const circle = document.createElementNS(ns, "circle");
+            circle.setAttribute("cx", "12");
+            circle.setAttribute("cy", "12");
+            circle.setAttribute("r", "9");
+            circle.setAttribute("stroke", "currentColor");
+            circle.setAttribute("stroke-width", "2");
+            const check = document.createElementNS(ns, "path");
+            check.setAttribute("d", "M8.5 12.2l2.3 2.3 4.7-4.8");
+            check.setAttribute("stroke", "currentColor");
+            check.setAttribute("stroke-width", "2");
+            check.setAttribute("stroke-linecap", "round");
+            check.setAttribute("stroke-linejoin", "round");
+            svg.appendChild(circle);
+            svg.appendChild(check);
+        } else if (status === "in_progress") {
+            svg.classList.add("is-in-progress");
+            const circle = document.createElementNS(ns, "circle");
+            circle.setAttribute("cx", "12");
+            circle.setAttribute("cy", "12");
+            circle.setAttribute("r", "9");
+            circle.setAttribute("stroke", "currentColor");
+            circle.setAttribute("stroke-width", "2");
+            const dot = document.createElementNS(ns, "circle");
+            dot.setAttribute("cx", "12");
+            dot.setAttribute("cy", "12");
+            dot.setAttribute("r", "3.5");
+            dot.setAttribute("fill", "currentColor");
+            svg.appendChild(circle);
+            svg.appendChild(dot);
+        } else {
+            const circle = document.createElementNS(ns, "circle");
+            circle.setAttribute("cx", "12");
+            circle.setAttribute("cy", "12");
+            circle.setAttribute("r", "9");
+            circle.setAttribute("stroke", "currentColor");
+            circle.setAttribute("stroke-width", "1.8");
+            svg.appendChild(circle);
+        }
+        return svg;
+    }
+
     function badgeClass(status) {
         if (status === "completed") return "badge badge-success";
         if (status === "in_progress" || status === "processing") return "badge badge-amber";
@@ -205,7 +319,12 @@
             if (!mods.length || typeof window.Chart !== "function") {
                 modWrap.classList.add("is-hidden");
                 modEmpty.classList.remove("is-hidden");
-                if (!mods.length) modEmpty.textContent = "Generate a learning roadmap to see module-wise progress.";
+                const pEl = modEmpty.querySelector("p");
+                if (pEl) {
+                    pEl.textContent = !mods.length
+                        ? "Generate a learning roadmap to track completion across every module."
+                        : "Chart library is loading or unavailable offline.";
+                }
             } else {
                 modWrap.classList.remove("is-hidden");
                 modEmpty.classList.add("is-hidden");
@@ -249,7 +368,12 @@
             if (!scores.length || typeof window.Chart !== "function") {
                 scoreWrap.classList.add("is-hidden");
                 scoreEmpty.classList.remove("is-hidden");
-                if (!scores.length) scoreEmpty.textContent = "Submit practice answers to populate your score trend.";
+                const pEl = scoreEmpty.querySelector("p");
+                if (pEl) {
+                    pEl.textContent = !scores.length
+                        ? "Submit practice answers in Study & Practice or Voice Studio to plot your score trend."
+                        : "Chart library is loading or unavailable offline.";
+                }
             } else {
                 scoreWrap.classList.remove("is-hidden");
                 scoreEmpty.classList.add("is-hidden");
@@ -396,10 +520,18 @@
        ---------------------------------------------------------------------- */
     function renderMaterialsList() {
         const container = document.getElementById("leMaterialsList");
+        const countEl = document.getElementById("leMaterialsCount");
+        if (countEl) {
+            const n = state.materials.length;
+            countEl.textContent = `${n} document${n === 1 ? "" : "s"}`;
+        }
         if (!container) return;
         container.textContent = "";
         if (!state.materials.length) {
-            container.appendChild(createEl("p", "empty-note", "No PDFs uploaded yet."));
+            const empty = createEl("div", "empty-state materials-empty");
+            empty.appendChild(createEl("h3", "", "No study materials yet"));
+            empty.appendChild(createEl("p", "", "Upload your first PDF above to extract chapters, generate a roadmap, and start practicing."));
+            container.appendChild(empty);
             return;
         }
         state.materials.forEach(function (mat) {
@@ -407,25 +539,31 @@
             const item = createEl("article", isSelected ? "material-item is-selected" : "material-item");
 
             const top = createEl("div", "material-item-top");
-            const info = createEl("div");
+            const info = createEl("div", "material-item-info");
             info.appendChild(createEl("div", "material-title", mat.title));
             info.appendChild(
                 createEl(
                     "div",
                     "material-meta",
-                    `${mat.original_filename} · ${mat.page_count} pages · ${formatBytes(mat.file_size)}`
+                    `${mat.original_filename}`
                 )
             );
             top.appendChild(info);
             top.appendChild(createEl("span", badgeClass(mat.processing_status), mat.processing_status));
             item.appendChild(top);
 
+            const facts = createEl("div", "material-facts");
+            facts.appendChild(createEl("span", "tag tag-mono", `${mat.page_count} pg`));
+            facts.appendChild(createEl("span", "tag tag-mono", formatBytes(mat.file_size)));
+            if (mat.subject) facts.appendChild(createEl("span", "tag tag-brand", mat.subject));
+            item.appendChild(facts);
+
             if (mat.ocr_required) {
                 item.appendChild(createEl("span", "field-error", "Scanned PDF — OCR required before analysis."));
             }
 
             const actions = createEl("div", "material-actions");
-            const openBtn = createEl("button", isSelected ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm", isSelected ? "Selected" : "Open");
+            const openBtn = createEl("button", isSelected ? "btn btn-primary btn-sm" : "btn btn-secondary btn-sm", isSelected ? "Viewing" : "Open Material");
             openBtn.type = "button";
             openBtn.addEventListener("click", function () { selectMaterial(mat.id); });
 
@@ -452,6 +590,9 @@
         }
         state.materials = result.data.materials || [];
         renderMaterialsList();
+        if (state.materials.length === 0) {
+            setUploadPanelOpen(true);
+        }
     }
 
     async function deleteMaterial(id, title) {
@@ -468,6 +609,7 @@
             state.activeTopic = null;
             document.getElementById("leNoSelection").classList.remove("is-hidden");
             document.getElementById("leSelectedView").classList.add("is-hidden");
+            document.getElementById("leRoadmapSection").classList.add("is-hidden");
             document.getElementById("leStudyStudio").classList.add("is-hidden");
             document.getElementById("leStudyEmpty").classList.remove("is-hidden");
         }
@@ -478,77 +620,235 @@
         const box = document.getElementById("leStructureBox");
         const list = document.getElementById("leChaptersList");
         const genBox = document.getElementById("leRoadmapGenBox");
+        const metaEl = document.getElementById("leOutlineMeta");
         if (!box || !list || !genBox) return;
         list.textContent = "";
         if (!structure || !structure.chapters || !structure.chapters.length) {
             box.classList.add("is-hidden");
             genBox.classList.add("is-hidden");
+            updateToggleAllChaptersButton();
+            updateRoadmapSectionVisibility();
             return;
         }
-        structure.chapters.forEach(function (ch) {
-            const card = createEl("div", "chapter-card");
-            card.appendChild(createEl("strong", "", `Chapter ${ch.order_index}: ${ch.title}`));
-            if (ch.summary) card.appendChild(createEl("p", "material-meta", ch.summary));
-            if (ch.topics && ch.topics.length) {
-                const chips = createEl("div", "chip-row");
-                ch.topics.forEach(function (t) {
-                    chips.appendChild(createEl("span", "tag tag-brand", `${t.title} · ${t.difficulty}`));
-                });
-                card.appendChild(chips);
+
+        const totalTopics = structure.chapters.reduce(function (acc, ch) {
+            return acc + (Array.isArray(ch.topics) ? ch.topics.length : 0);
+        }, 0);
+        if (metaEl) {
+            const subj = structure.subject ? `${structure.subject} · ` : "";
+            metaEl.textContent = `${subj}${structure.chapters.length} chapter${structure.chapters.length === 1 ? "" : "s"} · ${totalTopics} extracted topic${totalTopics === 1 ? "" : "s"}`;
+        }
+
+        structure.chapters.forEach(function (ch, idx) {
+            const details = createEl("details", "chapter-accordion");
+            if (idx < 2) details.open = true;
+
+            const summary = createEl("summary", "chapter-summary");
+            const left = createEl("div", "chapter-summary-main");
+            left.appendChild(createEl("span", "chapter-num tabular", String(ch.order_index || idx + 1).padStart(2, "0")));
+            const titleWrap = createEl("div", "chapter-title-wrap");
+            titleWrap.appendChild(createEl("strong", "chapter-title", ch.title));
+            if (ch.summary) {
+                titleWrap.appendChild(createEl("span", "chapter-summary-preview", ch.summary));
             }
-            list.appendChild(card);
+            left.appendChild(titleWrap);
+
+            const right = createEl("div", "chapter-summary-meta");
+            const topicCount = Array.isArray(ch.topics) ? ch.topics.length : 0;
+            if (topicCount > 0) {
+                right.appendChild(createEl("span", "badge", `${topicCount} topic${topicCount === 1 ? "" : "s"}`));
+            }
+            right.appendChild(createChevronSvg());
+
+            summary.appendChild(left);
+            summary.appendChild(right);
+            details.appendChild(summary);
+
+            const body = createEl("div", "chapter-body");
+            if (ch.summary) {
+                body.appendChild(createEl("p", "chapter-desc", ch.summary));
+            }
+            if (ch.topics && ch.topics.length) {
+                const chips = createEl("div", "chip-row chapter-topic-chips");
+                ch.topics.forEach(function (t) {
+                    const chip = createEl("span", "topic-chip");
+                    chip.appendChild(createEl("span", "topic-chip-name", t.title));
+                    if (t.difficulty) {
+                        chip.appendChild(createEl("span", "topic-chip-diff", t.difficulty));
+                    }
+                    chips.appendChild(chip);
+                });
+                body.appendChild(chips);
+            }
+            details.appendChild(body);
+            details.addEventListener("toggle", updateToggleAllChaptersButton);
+            list.appendChild(details);
         });
+
         box.classList.remove("is-hidden");
         genBox.classList.remove("is-hidden");
+        updateToggleAllChaptersButton();
+        updateRoadmapSectionVisibility();
     }
 
     function renderRoadmap(roadmap) {
         const wrap = document.getElementById("leRoadmapView");
         const titleEl = document.getElementById("leRoadmapTitle");
         const summaryEl = document.getElementById("leRoadmapSummary");
+        const subjectEl = document.getElementById("leRoadmapSubject");
+        const metaBadge = document.getElementById("leRoadmapMetaBadge");
+        const durationBadge = document.getElementById("leRoadmapDurationBadge");
+        const pctEl = document.getElementById("leRoadmapPct");
+        const progressBar = document.getElementById("leRoadmapProgressBar");
+        const resumeBtn = document.getElementById("leResumeRoadmapBtn");
         const list = document.getElementById("leModulesList");
         if (!wrap || !list) return;
         list.textContent = "";
         if (!roadmap || !roadmap.modules || !roadmap.modules.length) {
             wrap.classList.add("is-hidden");
+            updateRoadmapSectionVisibility();
             return;
         }
+
+        const modules = roadmap.modules;
+        const totalTopics = modules.reduce(function (acc, m) {
+            return acc + (Number(m.topic_count) || (Array.isArray(m.topics) ? m.topics.length : 0));
+        }, 0);
+        const completedTopics = modules.reduce(function (acc, m) {
+            return acc + (Number(m.completed_topics) || 0);
+        }, 0);
+        const totalMinutes = modules.reduce(function (acc, m) {
+            return acc + (Number(m.estimated_minutes) || 0);
+        }, 0);
+        const overallPct = totalTopics > 0 ? Math.round((completedTopics / totalTopics) * 100) : 0;
+
+        if (subjectEl) subjectEl.textContent = roadmap.subject || "Curriculum";
+        if (metaBadge) metaBadge.textContent = `${modules.length} module${modules.length === 1 ? "" : "s"} · ${totalTopics} topic${totalTopics === 1 ? "" : "s"}`;
+        if (durationBadge) durationBadge.textContent = formatDurationMinutes(totalMinutes);
         if (titleEl) titleEl.textContent = roadmap.title;
         if (summaryEl) {
-            const subjectPrefix = roadmap.subject ? `${roadmap.subject} · ` : "";
-            summaryEl.textContent = `${subjectPrefix}${roadmap.summary || `${roadmap.learning_goal} · ${roadmap.available_time}`}`;
+            const parts = [];
+            if (roadmap.summary) parts.push(roadmap.summary);
+            else if (roadmap.learning_goal) parts.push(roadmap.learning_goal);
+            if (roadmap.available_time) parts.push(`Schedule: ${roadmap.available_time}`);
+            if (roadmap.current_knowledge) parts.push(`Level: ${roadmap.current_knowledge}`);
+            summaryEl.textContent = parts.join(" · ");
         }
-        roadmap.modules.forEach(function (mod) {
-            const card = createEl("article", "module-card");
-            const head = createEl("div", "module-head");
-            const headInfo = createEl("div");
-            headInfo.appendChild(createEl("strong", "", `Module ${mod.order_index}: ${mod.title}`));
+        if (pctEl) pctEl.textContent = `${overallPct}%`;
+        if (progressBar) progressBar.style.width = `${overallPct}%`;
+
+        // Resume Learning target: first incomplete topic, fallback to first topic
+        let resumeTopicId = null;
+        let firstTopicId = null;
+        let firstIncompleteModIdx = -1;
+        modules.forEach(function (mod, mIdx) {
+            (mod.topics || []).forEach(function (topic) {
+                if (firstTopicId === null) firstTopicId = topic.id;
+                if (resumeTopicId === null && topic.status !== "completed") {
+                    resumeTopicId = topic.id;
+                    if (firstIncompleteModIdx === -1) firstIncompleteModIdx = mIdx;
+                }
+            });
+        });
+        const targetId = resumeTopicId !== null ? resumeTopicId : firstTopicId;
+        if (resumeBtn) {
+            resumeBtn.disabled = targetId === null;
+            resumeBtn.textContent = completedTopics > 0 && resumeTopicId !== null ? "Resume Learning" : completedTopics === totalTopics && totalTopics > 0 ? "Review Curriculum" : "Start Learning";
+            resumeBtn.onclick = function () {
+                if (targetId === null) return;
+                openTopicStudio(targetId);
+                switchView("study");
+            };
+        }
+
+        modules.forEach(function (mod, idx) {
+            const modTopics = mod.topics || [];
+            const modTotal = Number(mod.topic_count) || modTopics.length;
+            const modDone = Number(mod.completed_topics) || 0;
+            const modInProg = modTopics.some(function (t) { return t.status === "in_progress"; });
+            const modPct = modTotal > 0 ? Math.round((modDone / modTotal) * 100) : 0;
+
+            const modState =
+                modTotal > 0 && modDone >= modTotal ? "completed"
+                : modDone > 0 || modInProg ? "in_progress"
+                : "upcoming";
+            const stateLabel =
+                modState === "completed" ? "Completed"
+                : modState === "in_progress" ? "In Progress"
+                : "Upcoming";
+
+            const card = createEl("details", `module-accordion is-${modState.replace("_", "-")}`);
+            if (modules.length <= 2 || idx === firstIncompleteModIdx || (firstIncompleteModIdx === -1 && idx === 0)) {
+                card.open = true;
+            }
+
+            const summary = createEl("summary", "module-head");
+            const headTop = createEl("div", "module-head-top");
+            const headLeft = createEl("div", "module-head-title-group");
+            headLeft.appendChild(createEl("span", "module-num tabular", String(mod.order_index || idx + 1).padStart(2, "0")));
+            const headInfo = createEl("div", "module-head-info");
+            headInfo.appendChild(createEl("strong", "module-title", mod.title));
             headInfo.appendChild(
                 createEl(
                     "span",
-                    "material-meta",
-                    `${mod.difficulty} · ${mod.estimated_minutes} min · ${mod.completed_topics}/${mod.topic_count} completed`
+                    "module-meta-line",
+                    `${mod.difficulty || "intermediate"} · ${formatDurationMinutes(mod.estimated_minutes)} · ${modDone}/${modTotal} done`
                 )
             );
-            head.appendChild(headInfo);
-            card.appendChild(head);
+            headLeft.appendChild(headInfo);
 
+            const headRight = createEl("div", "module-head-right");
+            headRight.appendChild(createEl("span", badgeClass(modState), stateLabel));
+            headRight.appendChild(createChevronSvg());
+            headTop.appendChild(headLeft);
+            headTop.appendChild(headRight);
+
+            const progRow = createEl("div", "module-progress-row");
+            const track = createEl("div", "progress-track");
+            const fill = createEl("div", "progress-fill");
+            fill.style.width = `${modPct}%`;
+            track.appendChild(fill);
+            progRow.appendChild(track);
+            progRow.appendChild(createEl("span", "module-pct tabular", `${modPct}%`));
+
+            summary.appendChild(headTop);
+            summary.appendChild(progRow);
+            card.appendChild(summary);
+
+            const body = createEl("div", "module-body");
+            if (mod.description) {
+                body.appendChild(createEl("p", "module-desc", mod.description));
+            }
             const tWrap = createEl("div", "module-topics");
-            (mod.topics || []).forEach(function (topic) {
-                const btn = createEl("button", "topic-row-btn");
+            modTopics.forEach(function (topic) {
+                const statusText =
+                    topic.status === "completed" ? "Completed"
+                    : topic.status === "in_progress" ? "In Progress"
+                    : "Not Started";
+                const btn = createEl("button", `topic-row-btn is-${topic.status}`);
                 btn.type = "button";
-                btn.appendChild(createEl("span", "topic-row-title", topic.title));
-                btn.appendChild(createEl("span", badgeClass(topic.status), topic.status.replace("_", " ")));
+                const left = createEl("div", "topic-row-left");
+                left.appendChild(createTopicStatusIcon(topic.status));
+                left.appendChild(createEl("span", "topic-row-title", topic.title));
+                btn.appendChild(left);
+                const right = createEl("div", "topic-row-right");
+                if (topic.estimated_minutes) {
+                    right.appendChild(createEl("span", "topic-row-time tabular", formatDurationMinutes(topic.estimated_minutes)));
+                }
+                right.appendChild(createEl("span", badgeClass(topic.status), statusText));
+                btn.appendChild(right);
                 btn.addEventListener("click", function () {
                     openTopicStudio(topic.id);
                     switchView("study");
                 });
                 tWrap.appendChild(btn);
             });
-            card.appendChild(tWrap);
+            body.appendChild(tWrap);
+            card.appendChild(body);
             list.appendChild(card);
         });
         wrap.classList.remove("is-hidden");
+        updateRoadmapSectionVisibility();
     }
 
     async function selectMaterial(materialId, preserveBanner) {
@@ -669,11 +969,13 @@
             }
 
             const textarea = createEl("textarea", "form-input form-textarea");
-            textarea.rows = 2;
+            textarea.rows = 3;
             textarea.placeholder = "Type your answer (English or Telugu-English code-mix accepted)...";
 
+            const actionRow = createEl("div", "action-row");
             const submitBtn = createEl("button", "btn btn-primary btn-sm", "Submit Answer");
             submitBtn.type = "button";
+            actionRow.appendChild(submitBtn);
             const evalOut = createEl("div", "reading-output is-hidden");
 
             submitBtn.addEventListener("click", async function () {
@@ -713,7 +1015,7 @@
             });
 
             box.appendChild(textarea);
-            box.appendChild(submitBtn);
+            box.appendChild(actionRow);
             box.appendChild(evalOut);
             list.appendChild(box);
         });
@@ -797,6 +1099,39 @@
             globalRefresh.addEventListener("click", function () {
                 loadMaterials();
                 loadProgress();
+                if (state.selectedMaterial) selectMaterial(state.selectedMaterial.id, true);
+            });
+        }
+
+        const toggleUploadBtn = document.getElementById("leToggleUploadBtn");
+        const uploadPanel = document.getElementById("leUploadPanel");
+        const closeUploadBtn = document.getElementById("leCloseUploadBtn");
+        if (toggleUploadBtn && uploadPanel) {
+            toggleUploadBtn.addEventListener("click", function () {
+                const isCurrentlyHidden = uploadPanel.classList.contains("is-hidden");
+                setUploadPanelOpen(isCurrentlyHidden);
+                if (isCurrentlyHidden) {
+                    const fileInput = document.getElementById("lePdfFile");
+                    if (fileInput) fileInput.focus();
+                }
+            });
+        }
+        if (closeUploadBtn) {
+            closeUploadBtn.addEventListener("click", function () {
+                setUploadPanelOpen(false);
+            });
+        }
+
+        const toggleAllChaptersBtn = document.getElementById("leToggleAllChaptersBtn");
+        if (toggleAllChaptersBtn) {
+            toggleAllChaptersBtn.addEventListener("click", function () {
+                const list = document.getElementById("leChaptersList");
+                if (!list) return;
+                const items = Array.from(list.querySelectorAll("details.chapter-accordion"));
+                if (!items.length) return;
+                const shouldOpen = items.some(function (d) { return !d.open; });
+                items.forEach(function (d) { d.open = shouldOpen; });
+                updateToggleAllChaptersButton();
             });
         }
 
@@ -838,7 +1173,7 @@
                 if (titleVal) formData.append("title", titleVal);
                 formData.append("language", document.getElementById("lePdfLang").value);
 
-                setBtnLoading(uploadBtn, true, "Uploading...", "Upload PDF");
+                setBtnLoading(uploadBtn, true, "Uploading...", "Upload");
                 try {
                     const result = await apiFetch("/api/materials/upload", { method: "POST", body: formData });
                     if (!result.ok) {
@@ -846,13 +1181,14 @@
                         return;
                     }
                     uploadForm.reset();
+                    setUploadPanelOpen(false);
                     showBanner("success", result.data.message || "PDF uploaded.");
                     await Promise.all([loadMaterials(), loadProgress()]);
                     if (result.data.material && result.data.material.id) {
                         await selectMaterial(result.data.material.id, true);
                     }
                 } finally {
-                    setBtnLoading(uploadBtn, false, "Uploading...", "Upload PDF");
+                    setBtnLoading(uploadBtn, false, "Uploading...", "Upload");
                 }
             });
         }
@@ -862,6 +1198,7 @@
             refreshBtn.addEventListener("click", function () {
                 loadMaterials();
                 loadProgress();
+                if (state.selectedMaterial) selectMaterial(state.selectedMaterial.id, true);
             });
         }
 

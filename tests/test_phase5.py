@@ -203,6 +203,32 @@ def test_unified_dashboard_template_and_js_safety_contract():
     assert "#0b6e66" in css.lower()
     assert "Newsreader" in css
 
+    # Phase 5.1 full-width curriculum, upload strip, and Voice Studio layout markers
+    for marker in (
+        "leToggleUploadBtn",
+        "leUploadPanel",
+        "leRoadmapSection",
+        "leResumeRoadmapBtn",
+        "leToggleAllChaptersBtn",
+        "curriculum-grid",
+        "chapter-accordion-list",
+        "vs-work-grid",
+        "materials-card-grid",
+        "topic-banner",
+    ):
+        assert marker in dashboard_html, f"Missing Phase 5.1 marker: {marker}"
+
+    for css_marker in (
+        "--workspace-max",
+        ".curriculum-grid",
+        ".chapter-accordion",
+        ".module-accordion",
+        ".vs-work-grid",
+        ".assessment-panel",
+        "prefers-reduced-motion",
+    ):
+        assert css_marker in css, f"Missing Phase 5.1 CSS rule: {css_marker}"
+
     # Zero unsafe innerHTML / outerHTML / secrets across ALL JS modules
     for js_name in ("main.js", "learning.js", "voice_studio.js"):
         source = (root / "frontend" / "static" / "js" / js_name).read_text(encoding="utf-8")

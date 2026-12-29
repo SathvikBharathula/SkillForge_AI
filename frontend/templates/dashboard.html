@@ -95,8 +95,8 @@
 
         <main class="stage-content" id="learning-engine">
             <!-- Shared inline feedback banners -->
-            <div class="alert alert-error is-hidden" id="leErrorBanner" role="alert" style="margin-bottom: 1rem;"></div>
-            <div class="alert alert-success is-hidden" id="leSuccessBanner" role="status" style="margin-bottom: 1rem;"></div>
+            <div class="alert alert-error is-hidden" id="leErrorBanner" role="alert"></div>
+            <div class="alert alert-success is-hidden" id="leSuccessBanner" role="status"></div>
 
             <!-- ==========================================================
                  VIEW 1: OVERVIEW (100% Real Persisted Data)
@@ -105,20 +105,32 @@
                 <div class="view-header">
                     <div>
                         <h1 id="overviewHeading">Welcome back, <span id="greetingUsername">{{ current_user.username }}</span></h1>
-                        <p>Your study materials, active roadmap progress, and assessment history — all from persisted records.</p>
+                        <p>Your study materials, active roadmap progress, and assessment performance — updated directly from your saved records.</p>
                     </div>
-                    <span class="badge badge-brand"><span class="dot" aria-hidden="true"></span> Live Workspace Data</span>
+                    <span class="badge badge-brand"><span class="dot" aria-hidden="true"></span> Live Workspace</span>
                 </div>
+
+                <!-- Primary Action: Continue Learning Spotlight -->
+                <article class="spotlight" id="ovSpotlight">
+                    <div class="spotlight-copy">
+                        <span class="kicker" id="ovNextKicker">Continue Learning</span>
+                        <h2 id="ovNextTitle">Loading your workspace...</h2>
+                        <p id="ovNextDesc">Fetching your latest materials, roadmap, and topic progress.</p>
+                    </div>
+                    <div class="spotlight-action">
+                        <button type="button" class="btn btn-primary btn-lg" id="ovNextBtn">Open Library</button>
+                    </div>
+                </article>
 
                 <!-- Real Metrics Ledger -->
                 <div class="metrics-ledger" aria-label="Learning metrics">
                     <div class="metric-cell">
-                        <span class="metric-label">Materials</span>
+                        <span class="metric-label">Study Materials</span>
                         <strong class="metric-value tabular" id="leStatDocs">0</strong>
                         <span class="metric-foot" id="ovDocsMeta">Uploaded PDFs</span>
                     </div>
                     <div class="metric-cell">
-                        <span class="metric-label">Modules</span>
+                        <span class="metric-label">Roadmap Modules</span>
                         <strong class="metric-value tabular" id="leStatModules">0</strong>
                         <span class="metric-foot">Across saved roadmaps</span>
                     </div>
@@ -133,36 +145,26 @@
                         <span class="metric-foot" id="ovAttemptsFoot">0 attempts</span>
                     </div>
                     <div class="metric-cell">
-                        <span class="metric-label">Completion</span>
+                        <span class="metric-label">Overall Completion</span>
                         <strong class="metric-value tabular is-brand" id="leStatCompletion">0%</strong>
-                        <div class="progress-track" style="margin-top: 0.35rem;">
+                        <div class="progress-track metric-progress">
                             <div class="progress-fill" id="leCompletionBar" style="width: 0%"></div>
                         </div>
                     </div>
                 </div>
 
-                <!-- Recommended Next Action / Continue Learning Spotlight -->
-                <article class="spotlight" id="ovSpotlight">
-                    <div>
-                        <span class="kicker" id="ovNextKicker">Recommended Next Step</span>
-                        <h2 id="ovNextTitle">Loading your workspace...</h2>
-                        <p id="ovNextDesc">Fetching your latest materials, roadmap, and topic progress.</p>
-                    </div>
-                    <button type="button" class="btn btn-primary" id="ovNextBtn">Open Library</button>
-                </article>
-
-                <div class="grid-2">
+                <div class="overview-grid">
                     <section class="sheet" aria-labelledby="ovModsHeading">
                         <div class="sheet-head">
                             <div>
                                 <h2 id="ovModsHeading">Module Progress</h2>
-                                <p class="sheet-sub">Live completion across your saved roadmap modules</p>
+                                <p class="sheet-sub">Live completion across every module in your saved roadmaps</p>
                             </div>
-                            <button type="button" class="btn btn-ghost btn-sm" data-view-target="analytics">Full Analytics</button>
+                            <button type="button" class="btn btn-ghost btn-sm" data-view-target="analytics">View Analytics</button>
                         </div>
                         <div id="ovModuleProgress">
-                            <div class="skeleton" style="height: 22px; margin-bottom: 10px;"></div>
-                            <div class="skeleton" style="height: 22px; width: 82%;"></div>
+                            <div class="skeleton" style="height: 20px; margin-bottom: 12px;"></div>
+                            <div class="skeleton" style="height: 20px; width: 78%;"></div>
                         </div>
                     </section>
 
@@ -174,200 +176,229 @@
                             </div>
                         </div>
                         <div class="activity-list" id="ovActivityList">
-                            <div class="skeleton" style="height: 18px; margin-bottom: 10px;"></div>
-                            <div class="skeleton" style="height: 18px; width: 76%;"></div>
+                            <div class="skeleton" style="height: 18px; margin-bottom: 12px;"></div>
+                            <div class="skeleton" style="height: 18px; width: 74%;"></div>
                         </div>
                     </section>
                 </div>
             </section>
 
             <!-- ==========================================================
-                 VIEW 2: LIBRARY & ROADMAPS
+                 VIEW 2: LIBRARY & ROADMAPS (Full-Width Layered Curriculum)
                  ========================================================== -->
             <section class="ws-view" data-view="materials" id="materialsView" aria-labelledby="materialsHeading">
                 <div class="view-header">
                     <div>
                         <h1 id="materialsHeading">Library &amp; Roadmaps</h1>
-                        <p>Upload PDF study materials, analyze real units and chapters, and generate grounded learning roadmaps.</p>
+                        <p>Upload PDFs, inspect extracted units and chapters, and build a structured course curriculum.</p>
                     </div>
-                    <button type="button" class="btn btn-secondary btn-sm" id="leRefreshBtn">Refresh Library</button>
+                    <div class="action-row">
+                        <button type="button" class="btn btn-secondary btn-sm" id="leRefreshBtn">Refresh</button>
+                        <button type="button" class="btn btn-primary btn-sm" id="leToggleUploadBtn">Upload PDF</button>
+                    </div>
                 </div>
 
-                <div class="library-grid">
-                    <!-- Left: Upload + My Materials -->
-                    <div class="sheet">
-                        <div class="sheet-head">
-                            <div>
-                                <h2>Upload Study Material</h2>
-                                <p class="sheet-sub">Unlocked PDF files · extracted safely page by page</p>
+                <!-- Band B: Compact Horizontal Upload Strip + Materials Grid -->
+                <section class="lib-materials-band" aria-label="Study materials">
+                    <div class="upload-bar is-hidden" id="leUploadPanel">
+                        <form id="leUploadForm" class="upload-bar-form" novalidate>
+                            <div class="form-group upload-file-col">
+                                <label for="lePdfFile">PDF Document</label>
+                                <input type="file" id="lePdfFile" class="form-input" accept=".pdf,application/pdf" required>
                             </div>
-                        </div>
-
-                        <div class="upload-zone">
-                            <form id="leUploadForm" class="auth-form" novalidate>
-                                <div class="form-group">
-                                    <label for="lePdfFile">PDF Document</label>
-                                    <input type="file" id="lePdfFile" class="form-input" accept=".pdf,application/pdf" required>
-                                </div>
-                                <div class="form-grid-2">
-                                    <div class="form-group">
-                                        <label for="lePdfTitle">Title (optional)</label>
-                                        <input type="text" id="lePdfTitle" class="form-input" placeholder="e.g. ML Exam Notes">
-                                    </div>
-                                    <div class="form-group">
-                                        <label for="lePdfLang">Language</label>
-                                        <select id="lePdfLang" class="form-input form-select">
-                                            <option value="en-IN">English (India)</option>
-                                            <option value="te-en">Telugu-English</option>
-                                            <option value="te-IN">Telugu</option>
-                                            <option value="hi-en">Hindi-English</option>
-                                            <option value="hi-IN">Hindi</option>
-                                        </select>
-                                    </div>
-                                </div>
-                                <button type="submit" class="btn btn-primary btn-sm" id="leUploadBtn">
-                                    <span class="btn-label">Upload PDF</span>
+                            <div class="form-group upload-title-col">
+                                <label for="lePdfTitle">Title (optional)</label>
+                                <input type="text" id="lePdfTitle" class="form-input" placeholder="e.g. ML Exam Notes">
+                            </div>
+                            <div class="form-group upload-lang-col">
+                                <label for="lePdfLang">Language</label>
+                                <select id="lePdfLang" class="form-input form-select">
+                                    <option value="en-IN">English (India)</option>
+                                    <option value="te-en">Telugu-English</option>
+                                    <option value="te-IN">Telugu</option>
+                                    <option value="hi-en">Hindi-English</option>
+                                    <option value="hi-IN">Hindi</option>
+                                </select>
+                            </div>
+                            <div class="upload-submit-col">
+                                <button type="submit" class="btn btn-primary" id="leUploadBtn">
+                                    <span class="btn-label">Upload</span>
                                     <span class="btn-spinner is-hidden" aria-hidden="true"></span>
                                 </button>
-                            </form>
-                        </div>
-
-                        <div class="sub-panel">
-                            <span class="sub-heading">My Learning Materials</span>
-                            <div class="material-list" id="leMaterialsList">
-                                <div class="skeleton" style="height: 58px;"></div>
+                                <button type="button" class="btn btn-ghost btn-sm" id="leCloseUploadBtn">Cancel</button>
                             </div>
-                        </div>
+                        </form>
                     </div>
 
-                    <!-- Right: Selected Material Structure & Roadmap -->
-                    <div class="sheet" id="leMaterialWorkspace">
-                        <div id="leNoSelection" class="empty-state">
-                            <h3>Select a study material</h3>
-                            <p>Choose an uploaded PDF on the left to inspect its extracted chapters, build a roadmap, and jump into any topic.</p>
-                        </div>
+                    <div class="band-head">
+                        <span class="sub-heading">My Study Materials</span>
+                        <span class="material-meta" id="leMaterialsCount">0 documents</span>
+                    </div>
+                    <div class="materials-card-grid" id="leMaterialsList">
+                        <div class="skeleton" style="height: 88px;"></div>
+                    </div>
+                </section>
 
-                        <div id="leSelectedView" class="is-hidden" style="display: flex; flex-direction: column; gap: 1rem;">
-                            <div class="sheet-head">
-                                <div>
-                                    <h2 id="leSelectedTitle">—</h2>
-                                    <p class="sheet-sub" id="leSelectedMeta">—</p>
-                                </div>
+                <!-- Empty State when no material selected -->
+                <div id="leNoSelection" class="empty-state">
+                    <h3>Select a study material to inspect</h3>
+                    <p>Choose a PDF card above to analyze its units and chapters, configure your learning goal, and explore your full-width roadmap curriculum.</p>
+                </div>
+
+                <!-- Selected Material Workspace -->
+                <div id="leSelectedView" class="lib-selected-stack is-hidden">
+                    <!-- Selected Material Header Bar -->
+                    <section class="selected-material-bar" aria-label="Selected material summary">
+                        <div class="selected-material-info">
+                            <div class="selected-title-row">
+                                <h2 id="leSelectedTitle">—</h2>
                                 <span class="badge" id="leSelectedStatus">uploaded</span>
                             </div>
+                            <p class="sheet-sub" id="leSelectedMeta">—</p>
+                        </div>
+                        <div class="action-row">
+                            <button type="button" class="btn btn-primary btn-sm" id="leProcessBtn">
+                                <span class="btn-label">Analyze PDF (Sarvam 105B)</span>
+                                <span class="btn-spinner is-hidden" aria-hidden="true"></span>
+                            </button>
+                        </div>
+                    </section>
 
-                            <div class="alert alert-error is-hidden" id="leOcrNotice" role="alert"></div>
+                    <div class="alert alert-error is-hidden" id="leOcrNotice" role="alert"></div>
 
-                            <div class="action-row">
-                                <button type="button" class="btn btn-primary btn-sm" id="leProcessBtn">
-                                    <span class="btn-label">Analyze PDF (Sarvam 105B)</span>
-                                    <span class="btn-spinner is-hidden" aria-hidden="true"></span>
-                                </button>
+                    <!-- Band D: Prominent Full-Width Roadmap Workspace -->
+                    <section class="roadmap-workspace is-hidden" id="leRoadmapSection" aria-label="Learning roadmap workspace">
+                        <!-- Inline Roadmap Generator Bar -->
+                        <div class="roadmap-gen-strip is-hidden" id="leRoadmapGenBox">
+                            <div class="roadmap-gen-head">
+                                <div>
+                                    <span class="kicker">Curriculum Builder</span>
+                                    <h3>Generate Personalized Roadmap</h3>
+                                </div>
+                                <p class="sheet-sub">Organizes extracted units and topics around your goal and schedule.</p>
                             </div>
-
-                            <!-- Extracted Chapters -->
-                            <div id="leStructureBox" class="sub-panel is-hidden">
-                                <span class="sub-heading">Extracted Units, Chapters &amp; Topics</span>
-                                <div id="leChaptersList" class="material-list"></div>
-                            </div>
-
-                            <!-- Roadmap Generator -->
-                            <div id="leRoadmapGenBox" class="sub-panel is-hidden">
-                                <span class="sub-heading">Generate Personalized Roadmap</span>
-                                <form id="leRoadmapForm" class="auth-form" novalidate>
-                                    <div class="form-group">
-                                        <label for="leGoal">Learning Goal</label>
-                                        <input type="text" id="leGoal" class="form-input" placeholder="e.g. Master Units IV & V for interview prep" required>
-                                    </div>
-                                    <div class="form-grid-2">
-                                        <div class="form-group">
-                                            <label for="leTime">Available Study Time</label>
-                                            <input type="text" id="leTime" class="form-input" placeholder="e.g. 2 hours/day for 3 days" required>
-                                        </div>
-                                        <div class="form-group">
-                                            <label for="leLevel">Current Knowledge</label>
-                                            <select id="leLevel" class="form-input form-select">
-                                                <option value="Beginner">Beginner</option>
-                                                <option value="Intermediate" selected>Intermediate</option>
-                                                <option value="Advanced">Advanced</option>
-                                            </select>
-                                        </div>
-                                    </div>
-                                    <button type="submit" class="btn btn-primary btn-sm" id="leRoadmapBtn">
+                            <form id="leRoadmapForm" class="roadmap-gen-form" novalidate>
+                                <div class="form-group rg-goal">
+                                    <label for="leGoal">Learning Goal</label>
+                                    <input type="text" id="leGoal" class="form-input" placeholder="e.g. Master Units IV &amp; V for interview prep" required>
+                                </div>
+                                <div class="form-group rg-time">
+                                    <label for="leTime">Available Study Time</label>
+                                    <input type="text" id="leTime" class="form-input" placeholder="e.g. 2 hrs/day for 3 days" required>
+                                </div>
+                                <div class="form-group rg-level">
+                                    <label for="leLevel">Knowledge Level</label>
+                                    <select id="leLevel" class="form-input form-select">
+                                        <option value="Beginner">Beginner</option>
+                                        <option value="Intermediate" selected>Intermediate</option>
+                                        <option value="Advanced">Advanced</option>
+                                    </select>
+                                </div>
+                                <div class="rg-submit">
+                                    <button type="submit" class="btn btn-primary" id="leRoadmapBtn">
                                         <span class="btn-label">Generate Roadmap</span>
                                         <span class="btn-spinner is-hidden" aria-hidden="true"></span>
                                     </button>
-                                </form>
-                            </div>
-
-                            <!-- Saved Roadmap -->
-                            <div id="leRoadmapView" class="sub-panel is-hidden">
-                                <div>
-                                    <span class="sub-heading">Saved Learning Roadmap</span>
-                                    <h3 id="leRoadmapTitle" style="font-family: var(--font-serif); font-size: 1.3rem; font-weight: 500; margin-top: 0.15rem;">Learning Roadmap</h3>
-                                    <p class="sheet-sub" id="leRoadmapSummary"></p>
                                 </div>
-                                <div id="leModulesList" class="material-list"></div>
-                            </div>
+                            </form>
                         </div>
-                    </div>
+
+                        <!-- Saved Full-Width Learning Journey -->
+                        <div class="roadmap-stage is-hidden" id="leRoadmapView">
+                            <header class="roadmap-hero">
+                                <div class="roadmap-hero-copy">
+                                    <div class="roadmap-hero-badges">
+                                        <span class="badge badge-brand" id="leRoadmapSubject">Curriculum</span>
+                                        <span class="badge" id="leRoadmapMetaBadge">0 modules · 0 topics</span>
+                                        <span class="badge" id="leRoadmapDurationBadge">0 min</span>
+                                    </div>
+                                    <h2 id="leRoadmapTitle">Learning Roadmap</h2>
+                                    <p id="leRoadmapSummary"></p>
+                                </div>
+                                <div class="roadmap-hero-side">
+                                    <div class="roadmap-progress-readout">
+                                        <span class="metric-label">Curriculum Progress</span>
+                                        <strong class="tabular" id="leRoadmapPct">0%</strong>
+                                    </div>
+                                    <div class="progress-track">
+                                        <div class="progress-fill" id="leRoadmapProgressBar" style="width: 0%"></div>
+                                    </div>
+                                    <button type="button" class="btn btn-primary" id="leResumeRoadmapBtn">Resume Learning</button>
+                                </div>
+                            </header>
+
+                            <div class="curriculum-grid" id="leModulesList"></div>
+                        </div>
+                    </section>
+
+                    <!-- Band C: Full-Width Expandable Document Outline -->
+                    <section class="sheet is-hidden" id="leStructureBox" aria-labelledby="leOutlineHeading">
+                        <div class="sheet-head">
+                            <div>
+                                <h2 id="leOutlineHeading">Document Outline</h2>
+                                <p class="sheet-sub" id="leOutlineMeta">Extracted units, chapters, and topics from your PDF</p>
+                            </div>
+                            <button type="button" class="btn btn-ghost btn-sm" id="leToggleAllChaptersBtn">Expand All</button>
+                        </div>
+                        <div id="leChaptersList" class="chapter-accordion-list"></div>
+                    </section>
                 </div>
             </section>
 
             <!-- ==========================================================
-                 VIEW 3: STUDY & PRACTICE (Focused Topic Studio)
+                 VIEW 3: STUDY & PRACTICE (Focused Two-Panel Studio)
                  ========================================================== -->
             <section class="ws-view" data-view="study" id="studyView" aria-labelledby="studyHeading">
                 <div class="view-header">
                     <div>
                         <h1 id="studyHeading">Study &amp; Practice</h1>
-                        <p>Read source-grounded explanations, listen aloud, practice adaptive questions, and track mastery.</p>
+                        <p>Focused reading paired with adaptive technical evaluation and voice support.</p>
                     </div>
                 </div>
 
                 <!-- Topic Navigator -->
                 <div class="study-nav-bar">
-                    <div class="study-nav-group">
+                    <div class="study-nav-group study-picker-wrap">
                         <label for="studyTopicPicker" class="sr-only">Choose topic</label>
-                        <select id="studyTopicPicker" class="form-input form-select compact-select" style="min-width: 240px;">
+                        <select id="studyTopicPicker" class="form-input form-select compact-select study-picker">
                             <option value="">Choose a topic from your roadmaps...</option>
                         </select>
                     </div>
                     <div class="study-nav-group">
-                        <button type="button" class="btn btn-secondary btn-sm" id="studyPrevBtn" disabled>Previous</button>
+                        <button type="button" class="btn btn-secondary btn-sm" id="studyPrevBtn" disabled>Previous Topic</button>
                         <button type="button" class="btn btn-secondary btn-sm" id="studyNextBtn" disabled>Next Topic</button>
                     </div>
                 </div>
 
                 <div id="leStudyEmpty" class="empty-state">
                     <h3>No topic selected yet</h3>
-                    <p>Open a roadmap in Library &amp; Roadmaps and click any topic — or pick one from the selector above.</p>
+                    <p>Open a module in Library &amp; Roadmaps and click any topic — or choose one from the dropdown above.</p>
                     <button type="button" class="btn btn-primary btn-sm" data-view-target="materials">Go to Library &amp; Roadmaps</button>
                 </div>
 
-                <div id="leStudyStudio" class="is-hidden" style="display: flex; flex-direction: column; gap: 1.25rem;">
+                <div id="leStudyStudio" class="study-studio-stack is-hidden">
                     <!-- Active Topic Header -->
-                    <div class="sheet" style="flex-direction: row; align-items: flex-start; justify-content: space-between; flex-wrap: wrap;">
-                        <div>
+                    <header class="topic-banner">
+                        <div class="topic-banner-copy">
                             <span class="kicker" id="leStudyModuleLabel">Module</span>
-                            <h2 id="leStudyTopicTitle" style="font-family: var(--font-serif); font-size: 1.55rem; font-weight: 500;">Topic Title</h2>
-                            <p class="sheet-sub" id="leStudyTopicDesc" style="max-width: 66ch; margin-top: 0.25rem;"></p>
-                            <div class="chip-row" id="leStudyConceptChips" style="margin-top: 0.65rem;"></div>
+                            <h2 id="leStudyTopicTitle">Topic Title</h2>
+                            <p id="leStudyTopicDesc"></p>
+                            <div class="chip-row" id="leStudyConceptChips"></div>
                         </div>
-                        <div class="action-row">
+                        <div class="topic-banner-actions">
                             <span class="badge" id="leStudyStatusChip">Not Started</span>
                             <button type="button" class="btn btn-primary btn-sm" id="leCompleteTopicBtn">Mark Complete</button>
                             <button type="button" class="btn btn-secondary btn-sm" data-view-target="voice-studio">Answer by Voice</button>
                         </div>
-                    </div>
+                    </header>
 
                     <div class="study-grid">
-                        <!-- Left Column: Grounded Reading & TTS -->
-                        <section class="sheet" aria-label="Grounded explanation">
+                        <!-- Left: Grounded Reading Panel -->
+                        <section class="sheet reading-panel" aria-label="Grounded explanation">
                             <div class="sheet-head">
                                 <div>
-                                    <h3>Grounded Explanation</h3>
-                                    <p class="sheet-sub">Primary source: your uploaded PDF excerpts</p>
+                                    <h3>Reading &amp; Explanation</h3>
+                                    <p class="sheet-sub">Grounded in excerpts from your uploaded study material</p>
                                 </div>
                                 <select id="leStudyLang" class="form-input form-select compact-select" aria-label="Explanation language">
                                     <option value="en-IN">English (India)</option>
@@ -391,16 +422,16 @@
                             <div id="leStudyExplainOutput" class="reading-output is-hidden"></div>
                         </section>
 
-                        <!-- Right Column: Adaptive Assessment & Attempts -->
-                        <section class="sheet" aria-label="Practice and evaluation">
+                        <!-- Right: Assessment Panel -->
+                        <section class="sheet assessment-panel" aria-label="Practice and evaluation">
                             <div class="sheet-head">
                                 <div>
-                                    <h3>Practice &amp; Assessment</h3>
-                                    <p class="sheet-sub">English or Telugu-English code-mixed answers accepted</p>
+                                    <h3>Practice &amp; Evaluation</h3>
+                                    <p class="sheet-sub">Typed or Telugu-English code-mixed answers evaluated by rubric</p>
                                 </div>
                             </div>
 
-                            <form id="leTopicQuestionsForm" class="action-row">
+                            <form id="leTopicQuestionsForm" class="practice-toolbar">
                                 <select id="lePracticeDiff" class="form-input form-select compact-select" aria-label="Question difficulty">
                                     <option value="easy">Easy</option>
                                     <option value="medium" selected>Medium</option>
@@ -433,7 +464,7 @@
                 <div class="view-header">
                     <div>
                         <h1 id="vsHeading">Voice Studio</h1>
-                        <p>Speak naturally in English, Telugu, Hindi, or code-mixed phrasing — review your transcript, get scored, and listen to coaching feedback.</p>
+                        <p>Speak naturally in English, Telugu, Hindi, or code-mixed phrasing — review your transcript, get evaluated, and listen to feedback.</p>
                     </div>
                     <span class="ai-status-pill" id="vsStateBadge">
                         <span class="ai-status-dot" id="vsStateDot" aria-hidden="true"></span>
@@ -444,7 +475,7 @@
                 <div class="alert alert-error is-hidden" id="vsErrorBanner" role="alert"></div>
                 <div class="alert alert-success is-hidden" id="vsSuccessBanner" role="status"></div>
 
-                <div class="sheet">
+                <div class="sheet vs-shell">
                     <div class="vs-config-grid">
                         <div class="form-group">
                             <label for="vsTopicSelect">Learning Topic</label>
@@ -494,32 +525,35 @@
                         <div class="chip-row" id="vsQuestionConcepts"></div>
                     </div>
 
-                    <div class="vs-stage" id="vsRecorderStage">
-                        <div class="vs-wave" id="vsWave" aria-hidden="true">
-                            <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+                    <!-- Side-by-side Recorder & Editable Transcript on Wide Desktop -->
+                    <div class="vs-work-grid">
+                        <div class="vs-stage" id="vsRecorderStage">
+                            <div class="vs-wave" id="vsWave" aria-hidden="true">
+                                <span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+                            </div>
+                            <div class="vs-mic-controls">
+                                <button type="button" class="vs-mic-btn" id="vsRecordBtn" aria-label="Start microphone recording">
+                                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="2"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+                                </button>
+                                <button type="button" class="btn btn-secondary btn-sm is-hidden" id="vsStopBtn">Stop Recording</button>
+                            </div>
+                            <div class="vs-timer tabular" id="vsTimer">00:00</div>
+                            <p class="vs-hint" id="vsRecorderHint">Click the microphone to speak your answer. Audio is transcribed securely via Saaras v4.</p>
                         </div>
-                        <div class="vs-mic-controls">
-                            <button type="button" class="vs-mic-btn" id="vsRecordBtn" aria-label="Start microphone recording">
-                                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="2"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M8.5 21h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-                            </button>
-                            <button type="button" class="btn btn-secondary btn-sm is-hidden" id="vsStopBtn">Stop Recording</button>
-                        </div>
-                        <div class="vs-timer tabular" id="vsTimer">00:00</div>
-                        <p class="vs-hint" id="vsRecorderHint">Click the microphone to speak your answer. Audio is transcribed securely via Saaras v4.</p>
-                    </div>
 
-                    <div class="sub-panel">
-                        <div class="sheet-head">
-                            <span class="sub-heading">Transcribed Answer (Review &amp; Edit Before Submitting)</span>
-                            <span class="tag tag-brand is-hidden" id="vsDetectedLang"></span>
-                        </div>
-                        <textarea id="vsTranscript" class="form-input form-textarea" rows="3" placeholder="Your transcribed answer will appear here. Review technical terms before submitting..."></textarea>
-                        <div class="action-row">
-                            <button type="button" class="btn btn-primary btn-sm" id="vsSubmitAnswerBtn">
-                                <span class="btn-label">Submit Answer for Evaluation</span>
-                                <span class="btn-spinner is-hidden" aria-hidden="true"></span>
-                            </button>
-                            <button type="button" class="btn btn-ghost btn-sm" id="vsClearTranscriptBtn">Clear</button>
+                        <div class="vs-transcript-pane">
+                            <div class="sheet-head">
+                                <span class="sub-heading">Transcribed Answer (Editable)</span>
+                                <span class="tag tag-brand is-hidden" id="vsDetectedLang"></span>
+                            </div>
+                            <textarea id="vsTranscript" class="form-input form-textarea vs-textarea" rows="5" placeholder="Your transcribed answer will appear here. Review or edit technical terms before submitting..."></textarea>
+                            <div class="action-row">
+                                <button type="button" class="btn btn-primary btn-sm" id="vsSubmitAnswerBtn">
+                                    <span class="btn-label">Submit Answer for Evaluation</span>
+                                    <span class="btn-spinner is-hidden" aria-hidden="true"></span>
+                                </button>
+                                <button type="button" class="btn btn-ghost btn-sm" id="vsClearTranscriptBtn">Clear</button>
+                            </div>
                         </div>
                     </div>
 
@@ -531,13 +565,13 @@
                                 <span class="btn-spinner is-hidden" aria-hidden="true"></span>
                             </button>
                         </div>
-                        <div id="vsEvalContent" style="display: flex; flex-direction: column; gap: 0.85rem;"></div>
+                        <div id="vsEvalContent" class="vs-eval-content"></div>
                     </div>
                 </div>
             </section>
 
-            <!-- Shared Audio Playback Bar (stays accessible across Study & Voice views!) -->
-            <div class="vs-audio-bar is-hidden" id="vsAudioBar" style="margin-top: 1.25rem;">
+            <!-- Shared Audio Playback Bar -->
+            <div class="vs-audio-bar is-hidden" id="vsAudioBar">
                 <div class="vs-audio-meta">
                     <strong id="vsAudioTitle">Audio Playback</strong>
                     <span id="vsAudioStatus" class="material-meta">Ready</span>
@@ -572,7 +606,10 @@
                         <div class="chart-wrap" id="moduleChartWrap">
                             <canvas id="moduleProgressChart" aria-label="Module completion chart"></canvas>
                         </div>
-                        <p class="empty-note is-hidden" id="moduleChartEmpty">Generate a learning roadmap to see module-wise progress.</p>
+                        <div class="empty-state is-hidden" id="moduleChartEmpty">
+                            <h3>No module progress yet</h3>
+                            <p>Generate a learning roadmap to track completion across every module.</p>
+                        </div>
                     </section>
 
                     <section class="sheet">
@@ -585,7 +622,10 @@
                         <div class="chart-wrap" id="scoreChartWrap">
                             <canvas id="scoreHistoryChart" aria-label="Assessment score trend chart"></canvas>
                         </div>
-                        <p class="empty-note is-hidden" id="scoreChartEmpty">Submit practice answers to populate your score trend.</p>
+                        <div class="empty-state is-hidden" id="scoreChartEmpty">
+                            <h3>No evaluations recorded yet</h3>
+                            <p>Submit practice answers in Study &amp; Practice or Voice Studio to plot your score trend.</p>
+                        </div>
                     </section>
                 </div>
 
