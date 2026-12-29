@@ -126,6 +126,33 @@ def test_ai_status_with_api_key_never_exposes_secret(auth_client, configured_app
     assert body["ai"]["tts_speaker_configured"] is True
 
 
+def test_ai_status_reads_live_app_config_not_separate_env_lookup(client, app, monkeypatch):
+    """Regression test: /api/ai/status and client read strictly from current_app.config."""
+    _login_unconfigured(client)
+
+    # Even if os.environ has a key, an empty app.config['SARVAM_API_KEY'] must report False and return 503.
+    monkeypatch.setenv("SARVAM_API_KEY", "sk_env_should_not_override_app_config")
+    app.config["SARVAM_API_KEY"] = ""
+    status_missing = client.get("/api/ai/status")
+    assert status_missing.status_code == 200
+    assert status_missing.get_json()["ai"]["configured"] is False
+    assert client.post("/api/ai/explain", json={"topic": "Indexes"}).status_code == 503
+
+    # Setting app.config['SARVAM_API_KEY'] immediately flips status to True without exposing the key.
+    monkeypatch.delenv("SARVAM_API_KEY", raising=False)
+    fake_app_key = "sk_app_config_only_key_98765"
+    app.config["SARVAM_API_KEY"] = fake_app_key
+    status_present = client.get("/api/ai/status")
+    assert status_present.status_code == 200
+    assert status_present.get_json()["ai"]["configured"] is True
+    assert fake_app_key not in status_present.get_data(as_text=True)
+
+    # Clear key again and confirm client initialization also sees app.config immediately.
+    app.config["SARVAM_API_KEY"] = "   "
+    assert client.get("/api/ai/status").get_json()["ai"]["configured"] is False
+    assert client.post("/api/ai/explain", json={"topic": "Indexes"}).status_code == 503
+
+
 def test_missing_api_key_returns_safe_503(client):
     """AI generation endpoints return 503 safely when SARVAM_API_KEY is unset."""
     _login_unconfigured(client)
