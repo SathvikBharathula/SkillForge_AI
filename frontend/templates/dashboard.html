@@ -1,0 +1,229 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard — SkillForge AI{% endblock %}
+{% block body_class %}dashboard-body{% endblock %}
+
+{% block content %}
+<div class="dashboard-shell" id="dashboardRoot">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar" id="dashboardSidebar" aria-label="Workspace navigation">
+        <div class="sidebar-top">
+            <a href="{{ url_for('pages.landing_page') }}" class="brand">
+                <span class="brand-mark" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none">
+                        <path d="M12 2L20 7V17L12 22L4 17V7L12 2Z" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"/>
+                        <path d="M12 7L16 9.5V14.5L12 17L8 14.5V9.5L12 7Z" fill="currentColor" fill-opacity="0.28" stroke="currentColor" stroke-width="1.5"/>
+                        <circle cx="12" cy="12" r="1.8" fill="currentColor"/>
+                    </svg>
+                </span>
+                <span class="brand-text">SkillForge <span class="brand-accent">AI</span></span>
+            </a>
+            <button type="button" class="sidebar-close" id="sidebarClose" aria-label="Close navigation">&times;</button>
+        </div>
+
+        <nav class="sidebar-nav">
+            <span class="sidebar-section-label">Workspace</span>
+            <a href="#overview" class="sidebar-link is-active">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <rect x="3" y="3" width="8" height="8" rx="2" stroke="currentColor" stroke-width="1.8"/>
+                    <rect x="13" y="3" width="8" height="5" rx="2" stroke="currentColor" stroke-width="1.8"/>
+                    <rect x="13" y="10" width="8" height="11" rx="2" stroke="currentColor" stroke-width="1.8"/>
+                    <rect x="3" y="13" width="8" height="8" rx="2" stroke="currentColor" stroke-width="1.8"/>
+                </svg>
+                <span>Overview</span>
+            </a>
+            <a href="#learning-paths" class="sidebar-link">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M4 6H12M4 12H20M4 18H16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                    <circle cx="17" cy="6" r="2.5" stroke="currentColor" stroke-width="1.8"/>
+                </svg>
+                <span>Learning Paths</span>
+            </a>
+            <a href="#assessments" class="sidebar-link">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M9 12L11 14L15 10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                    <rect x="4" y="4" width="16" height="16" rx="3" stroke="currentColor" stroke-width="1.8"/>
+                </svg>
+                <span>Assessments</span>
+            </a>
+            <a href="#next-steps" class="sidebar-link">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M12 3L14.5 8.5L20 10L15.5 14L17 20L12 16.8L7 20L8.5 14L4 10L9.5 8.5L12 3Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                </svg>
+                <span>Next Steps</span>
+            </a>
+
+            <span class="sidebar-section-label">Coming Soon</span>
+            <div class="sidebar-link is-disabled" aria-disabled="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M14 2H6C4.9 2 4 2.9 4 4V20C4 21.1 4.9 22 6 22H18C19.1 22 20 21.1 20 20V8L14 2Z" stroke="currentColor" stroke-width="1.8"/>
+                </svg>
+                <span>Upload PDFs</span>
+                <span class="pill-soon">P2</span>
+            </div>
+            <div class="sidebar-link is-disabled" aria-disabled="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="1.8"/>
+                    <path d="M5 11C5 14.87 8.13 18 12 18C15.87 18 19 14.87 19 11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                </svg>
+                <span>Voice Practice</span>
+                <span class="pill-soon">P3</span>
+            </div>
+        </nav>
+
+        <div class="sidebar-footer">
+            <div class="user-card">
+                <div class="avatar" id="userAvatar">{{ current_user.username[0]|upper }}</div>
+                <div class="user-meta">
+                    <span class="user-name" id="sidebarUsername">{{ current_user.username }}</span>
+                    <span class="user-email" id="sidebarEmail">{{ current_user.email }}</span>
+                </div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-block btn-sm logout-btn" id="logoutBtn">
+                Sign Out
+            </button>
+        </div>
+    </aside>
+
+    <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
+
+    <!-- Main Content -->
+    <div class="dashboard-main">
+        <header class="dashboard-topbar">
+            <div class="topbar-left">
+                <button type="button" class="menu-btn" id="sidebarOpen" aria-label="Open navigation">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path d="M4 7H20M4 12H20M4 17H20" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                    </svg>
+                </button>
+                <div>
+                    <h1 class="topbar-title">Welcome back, <span id="greetingUsername">{{ current_user.username }}</span></h1>
+                    <p class="topbar-sub">Learn. Practice. Prove your skills.</p>
+                </div>
+            </div>
+            <div class="topbar-right">
+                <span class="status-pill" id="previewBadge">
+                    <span class="pulse-dot" aria-hidden="true"></span>
+                    Phase 1 Preview Data
+                </span>
+            </div>
+        </header>
+
+        <main class="dashboard-content" id="overview">
+            <div class="alert alert-error is-hidden" id="dashboardAlert" role="alert"></div>
+
+            <!-- Summary KPI Row -->
+            <section class="kpi-grid" aria-label="Summary metrics">
+                <article class="kpi-card">
+                    <span class="kpi-label">Active Learning Paths</span>
+                    <strong class="kpi-value" id="metricActivePaths">—</strong>
+                    <span class="kpi-meta">Structured tracks</span>
+                </article>
+                <article class="kpi-card">
+                    <span class="kpi-label">Modules Completed</span>
+                    <strong class="kpi-value" id="metricCompletedModules">—</strong>
+                    <span class="kpi-meta" id="metricModulesMeta">Placeholder progress</span>
+                </article>
+                <article class="kpi-card">
+                    <span class="kpi-label">Practice Streak</span>
+                    <strong class="kpi-value" id="metricStreak">—</strong>
+                    <span class="kpi-meta">Consecutive study days</span>
+                </article>
+                <article class="kpi-card kpi-card-accent">
+                    <span class="kpi-label">Readiness Score</span>
+                    <strong class="kpi-value text-teal" id="metricReadiness">—</strong>
+                    <span class="kpi-meta">Interview preview index</span>
+                </article>
+            </section>
+
+            <!-- Learning Progress & Active Learning Paths -->
+            <div class="dash-grid-primary">
+                <section class="dash-card" aria-labelledby="progressHeading">
+                    <div class="dash-card-head">
+                        <div>
+                            <h2 id="progressHeading">Learning Progress</h2>
+                            <p class="dash-card-sub">Weekly focus and mastery distribution preview</p>
+                        </div>
+                        <span class="pill-tag">Preview</span>
+                    </div>
+
+                    <div class="progress-overview">
+                        <div class="progress-ring" id="progressRing" role="img" aria-label="Overall progress">
+                            <div class="progress-ring-inner">
+                                <span class="ring-value" id="overallCompletionValue">0%</span>
+                                <span class="ring-label">Overall</span>
+                            </div>
+                        </div>
+                        <div class="progress-summary-copy">
+                            <h3 id="weeklyHoursLabel">— / — hrs</h3>
+                            <p>Completed against your weekly learning target. Live session tracking will connect in Phase 2.</p>
+                        </div>
+                    </div>
+
+                    <div class="breakdown-list" id="progressBreakdown">
+                        <p class="empty-note">Loading progress breakdown...</p>
+                    </div>
+                </section>
+
+                <section class="dash-card" id="learning-paths" aria-labelledby="pathsHeading">
+                    <div class="dash-card-head">
+                        <div>
+                            <h2 id="pathsHeading">Active Learning Paths</h2>
+                            <p class="dash-card-sub">Your structured roadmaps and current progress</p>
+                        </div>
+                        <span class="pill-tag">3 Tracks</span>
+                    </div>
+
+                    <div class="paths-list" id="activePathsList">
+                        <p class="empty-note">Loading learning paths...</p>
+                    </div>
+                </section>
+            </div>
+
+            <!-- Recent Assessments & Recommended Next Steps -->
+            <div class="dash-grid-secondary">
+                <section class="dash-card" id="assessments" aria-labelledby="assessmentsHeading">
+                    <div class="dash-card-head">
+                        <div>
+                            <h2 id="assessmentsHeading">Recent Assessments</h2>
+                            <p class="dash-card-sub">Sample technical and voice evaluation history</p>
+                        </div>
+                        <span class="pill-tag">Sample</span>
+                    </div>
+
+                    <div class="table-wrap">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>Assessment</th>
+                                    <th>Mode</th>
+                                    <th>Score</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody id="recentAssessmentsBody">
+                                <tr>
+                                    <td colspan="4" class="empty-note">Loading assessments...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+
+                <section class="dash-card" id="next-steps" aria-labelledby="nextStepsHeading">
+                    <div class="dash-card-head">
+                        <div>
+                            <h2 id="nextStepsHeading">Recommended Next Steps</h2>
+                            <p class="dash-card-sub">Prepare for upcoming SkillForge AI milestones</p>
+                        </div>
+                    </div>
+
+                    <div class="next-steps-list" id="recommendedStepsList">
+                        <p class="empty-note">Loading recommendations...</p>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+</div>
+{% endblock %}
