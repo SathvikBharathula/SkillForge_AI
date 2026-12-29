@@ -7,6 +7,8 @@ from pathlib import Path
 
 from flask import Flask, jsonify, render_template, request
 from flask.typing import ResponseReturnValue
+from sqlalchemy import event
+from sqlalchemy.engine import Engine
 from werkzeug.exceptions import HTTPException
 
 from backend.extensions import db
@@ -14,6 +16,23 @@ from backend.routes import register_blueprints
 from config import BASE_DIR, CONFIG_MAP, DATABASE_DIR
 
 FRONTEND_DIR = BASE_DIR / "frontend"
+_SQLITE_PRAGMA_REGISTERED = False
+
+
+def _ensure_sqlite_foreign_keys() -> None:
+    """Register the SQLite PRAGMA foreign_keys=ON listener exactly once."""
+    global _SQLITE_PRAGMA_REGISTERED
+    if _SQLITE_PRAGMA_REGISTERED:
+        return
+
+    @event.listens_for(Engine, "connect")
+    def _set_sqlite_pragma(dbapi_connection, _connection_record):
+        if "sqlite" in type(dbapi_connection).__module__:
+            cursor = dbapi_connection.cursor()
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.close()
+
+    _SQLITE_PRAGMA_REGISTERED = True
 
 
 def _ensure_directories(app: Flask) -> None:
@@ -111,6 +130,7 @@ def create_app(config_name: str | None = None) -> Flask:
     from backend import models  # noqa: F401
 
     with app.app_context():
+        _ensure_sqlite_foreign_keys()
         db.create_all()
 
     register_blueprints(app)

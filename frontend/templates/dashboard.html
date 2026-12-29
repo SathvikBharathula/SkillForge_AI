@@ -52,6 +52,14 @@
                 </svg>
                 <span>Next Steps</span>
             </a>
+            <a href="#learning-engine" class="sidebar-link">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                    <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                    <path d="M6.5 2H20V22H6.5A2.5 2.5 0 0 1 4 19.5V4.5A2.5 2.5 0 0 1 6.5 2Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                </svg>
+                <span>Learning Engine</span>
+                <span class="pill-soon pill-live">P3</span>
+            </a>
             <a href="#ai-playground" class="sidebar-link">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
                     <path d="M12 2L14.2 8.2L20.5 10.5L14.2 12.8L12 19L9.8 12.8L3.5 10.5L9.8 8.2L12 2Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
@@ -231,6 +239,224 @@
                 </section>
             </div>
 
+            <!-- Phase 3: Learning Engine Workspace -->
+            <section class="dash-card le-section" id="learning-engine" aria-labelledby="leHeading">
+                <div class="dash-card-head">
+                    <div>
+                        <h2 id="leHeading">Learning Engine</h2>
+                        <p class="dash-card-sub">Upload PDF study materials, generate grounded roadmaps, learn topics, practice assessments, and track real progress.</p>
+                    </div>
+                    <span class="status-pill">
+                        <span class="pulse-dot" aria-hidden="true"></span>
+                        Live Progress Data
+                    </span>
+                </div>
+
+                <!-- Notifications -->
+                <div class="alert alert-error is-hidden" id="leErrorBanner" role="alert"></div>
+                <div class="alert alert-success is-hidden" id="leSuccessBanner" role="status"></div>
+
+                <!-- Real Persisted Progress Strip -->
+                <div class="le-progress-strip" id="leProgressStrip" aria-label="Persisted learning progress">
+                    <div class="le-stat">
+                        <span class="le-stat-label">Documents</span>
+                        <strong class="le-stat-val" id="leStatDocs">0</strong>
+                    </div>
+                    <div class="le-stat">
+                        <span class="le-stat-label">Modules</span>
+                        <strong class="le-stat-val" id="leStatModules">0</strong>
+                    </div>
+                    <div class="le-stat">
+                        <span class="le-stat-label">Topics Done</span>
+                        <strong class="le-stat-val" id="leStatTopics">0 / 0</strong>
+                    </div>
+                    <div class="le-stat">
+                        <span class="le-stat-label">Avg Score</span>
+                        <strong class="le-stat-val text-teal" id="leStatAvgScore">0%</strong>
+                    </div>
+                    <div class="le-stat">
+                        <span class="le-stat-label">Completion</span>
+                        <strong class="le-stat-val text-teal" id="leStatCompletion">0%</strong>
+                        <div class="progress-track le-mini-track">
+                            <div class="progress-fill" id="leCompletionBar" style="width: 0%"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Main Grid: Upload/Materials + Selected Material/Roadmap -->
+                <div class="le-grid">
+                    <!-- Left: Upload + My Materials -->
+                    <div class="le-panel">
+                        <h3 class="le-panel-title">Upload Study Material</h3>
+                        <form id="leUploadForm" class="ai-form" novalidate>
+                            <div class="form-group">
+                                <label for="lePdfFile">PDF File</label>
+                                <input type="file" id="lePdfFile" class="form-input le-file-input" accept=".pdf,application/pdf" required>
+                            </div>
+                            <div class="ai-form-grid">
+                                <div class="form-group">
+                                    <label for="lePdfTitle">Title (optional)</label>
+                                    <input type="text" id="lePdfTitle" class="form-input" placeholder="e.g. ML Lecture Notes">
+                                </div>
+                                <div class="form-group">
+                                    <label for="lePdfLang">Language</label>
+                                    <select id="lePdfLang" class="form-input form-select">
+                                        <option value="en-IN">English (India)</option>
+                                        <option value="te-en">Telugu-English</option>
+                                        <option value="te-IN">Telugu</option>
+                                        <option value="hi-en">Hindi-English</option>
+                                        <option value="hi-IN">Hindi</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <button type="submit" class="btn btn-primary btn-sm" id="leUploadBtn">
+                                <span class="btn-label">Upload PDF</span>
+                                <span class="btn-spinner is-hidden" aria-hidden="true"></span>
+                            </button>
+                        </form>
+
+                        <div class="le-divider"></div>
+                        <div class="le-list-head">
+                            <h3 class="le-panel-title">My Learning Materials</h3>
+                            <button type="button" class="btn btn-ghost btn-sm" id="leRefreshBtn">Refresh</button>
+                        </div>
+                        <div class="le-materials-list" id="leMaterialsList">
+                            <p class="empty-note">Loading your materials...</p>
+                        </div>
+                    </div>
+
+                    <!-- Right: Material Structure + Roadmap Generator + Modules -->
+                    <div class="le-panel" id="leMaterialWorkspace">
+                        <div id="leNoSelection" class="le-empty-state">
+                            <h3>Select a study material</h3>
+                            <p>Upload a PDF and select it from the left to analyze chapters, generate a personalized roadmap, and start studying.</p>
+                        </div>
+
+                        <div id="leSelectedView" class="is-hidden">
+                            <div class="le-selected-head">
+                                <div>
+                                    <h3 id="leSelectedTitle">—</h3>
+                                    <p class="dash-card-sub" id="leSelectedMeta">—</p>
+                                </div>
+                                <span class="status-chip" id="leSelectedStatus">uploaded</span>
+                            </div>
+
+                            <div class="alert alert-error is-hidden" id="leOcrNotice" role="alert"></div>
+
+                            <div class="ai-actions-row le-action-bar">
+                                <button type="button" class="btn btn-primary btn-sm" id="leProcessBtn">
+                                    <span class="btn-label">Analyze PDF (Sarvam 105B)</span>
+                                    <span class="btn-spinner is-hidden" aria-hidden="true"></span>
+                                </button>
+                            </div>
+
+                            <!-- Extracted Structure -->
+                            <div id="leStructureBox" class="le-subbox is-hidden">
+                                <h4 class="le-subtitle">Extracted Chapters &amp; Topics</h4>
+                                <div id="leChaptersList" class="le-chapters-list"></div>
+                            </div>
+
+                            <!-- Roadmap Generator -->
+                            <div id="leRoadmapGenBox" class="le-subbox is-hidden">
+                                <h4 class="le-subtitle">Generate Personalized Roadmap</h4>
+                                <form id="leRoadmapForm" class="ai-form" novalidate>
+                                    <div class="form-group">
+                                        <label for="leGoal">Learning Goal</label>
+                                        <input type="text" id="leGoal" class="form-input" placeholder="e.g. Ace ML fundamentals interview" required>
+                                    </div>
+                                    <div class="ai-form-grid">
+                                        <div class="form-group">
+                                            <label for="leTime">Available Study Time</label>
+                                            <input type="text" id="leTime" class="form-input" placeholder="e.g. 2 hours/day for 1 week" required>
+                                        </div>
+                                        <div class="form-group">
+                                            <label for="leLevel">Current Knowledge</label>
+                                            <select id="leLevel" class="form-input form-select">
+                                                <option value="Beginner">Beginner</option>
+                                                <option value="Intermediate">Intermediate</option>
+                                                <option value="Advanced">Advanced</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <button type="submit" class="btn btn-primary btn-sm" id="leRoadmapBtn">
+                                        <span class="btn-label">Generate Roadmap</span>
+                                        <span class="btn-spinner is-hidden" aria-hidden="true"></span>
+                                    </button>
+                                </form>
+                            </div>
+
+                            <!-- Saved Roadmap Modules & Topics -->
+                            <div id="leRoadmapView" class="le-subbox is-hidden">
+                                <h4 class="le-subtitle" id="leRoadmapTitle">Learning Roadmap</h4>
+                                <p class="dash-card-sub" id="leRoadmapSummary"></p>
+                                <div id="leModulesList" class="le-modules-list"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Topic Study Studio -->
+                <div class="le-study-studio is-hidden" id="leStudyStudio">
+                    <div class="le-study-head">
+                        <div>
+                            <span class="section-kicker" id="leStudyModuleLabel">Module</span>
+                            <h3 id="leStudyTopicTitle">Topic Title</h3>
+                            <p class="dash-card-sub" id="leStudyTopicDesc"></p>
+                        </div>
+                        <div class="ai-actions-row">
+                            <span class="status-chip" id="leStudyStatusChip">Not Started</span>
+                            <button type="button" class="btn btn-primary btn-sm" id="leCompleteTopicBtn">Mark Complete</button>
+                        </div>
+                    </div>
+
+                    <div class="le-study-grid">
+                        <!-- Grounded Explanation -->
+                        <div class="le-subbox">
+                            <div class="le-list-head">
+                                <h4 class="le-subtitle">Learn with AI</h4>
+                                <select id="leStudyLang" class="form-input form-select le-compact-select">
+                                    <option value="en-IN">English (India)</option>
+                                    <option value="te-en">Telugu-English</option>
+                                    <option value="te-IN">Telugu</option>
+                                    <option value="hi-en">Hindi-English</option>
+                                    <option value="hi-IN">Hindi</option>
+                                </select>
+                            </div>
+                            <button type="button" class="btn btn-secondary btn-sm" id="leExplainTopicBtn">
+                                <span class="btn-label">Generate Grounded Explanation</span>
+                                <span class="btn-spinner is-hidden" aria-hidden="true"></span>
+                            </button>
+                            <div id="leSourceNote" class="le-source-note is-hidden"></div>
+                            <div id="leStudyExplainOutput" class="ai-output is-hidden"></div>
+                        </div>
+
+                        <!-- Adaptive Practice & Evaluation -->
+                        <div class="le-subbox">
+                            <h4 class="le-subtitle">Practice &amp; Assessment</h4>
+                            <form id="leTopicQuestionsForm" class="ai-actions-row le-practice-bar">
+                                <select id="lePracticeDiff" class="form-input form-select le-compact-select">
+                                    <option value="easy">Easy</option>
+                                    <option value="medium" selected>Medium</option>
+                                    <option value="hard">Hard</option>
+                                </select>
+                                <input type="number" id="lePracticeCount" class="form-input le-count-input" min="1" max="5" value="2">
+                                <button type="submit" class="btn btn-secondary btn-sm" id="leGenQuestionsBtn">
+                                    <span class="btn-label">Practice Questions</span>
+                                    <span class="btn-spinner is-hidden" aria-hidden="true"></span>
+                                </button>
+                            </form>
+                            <div id="lePracticeList" class="le-practice-list">
+                                <p class="empty-note">Generate practice questions to test your understanding of this topic.</p>
+                            </div>
+                            <div id="lePastResultsBox" class="le-past-results is-hidden">
+                                <h4 class="le-subtitle">Recent Attempts</h4>
+                                <div id="lePastResultsList" class="le-practice-list"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
             <!-- Phase 2: Sarvam AI Playground & Status -->
             <section class="dash-card ai-playground-card" id="ai-playground" aria-labelledby="aiPlaygroundHeading">
                 <div class="dash-card-head ai-playground-head">
@@ -366,4 +592,8 @@
         </main>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/learning.js') }}" defer></script>
 {% endblock %}
