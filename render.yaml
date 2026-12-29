@@ -1,0 +1,46 @@
+# Render Blueprint for SkillForge AI (DO NOT add real API keys to this file)
+services:
+  - type: web
+    name: skillforge-ai
+    runtime: python
+    # Persistent disks require a paid instance plan (not supported on free tier).
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn -c gunicorn.conf.py wsgi:app
+    healthCheckPath: /api/health
+    autoDeploy: false
+    disk:
+      name: skillforge-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13.0"
+      - key: FLASK_ENV
+        value: production
+      - key: FLASK_DEBUG
+        value: "false"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        value: sqlite:////var/data/skillforge.db
+      - key: UPLOAD_DIR
+        value: /var/data/uploads
+      - key: MAX_CONTENT_LENGTH_MB
+        value: "16"
+      - key: WEB_CONCURRENCY
+        value: "1"
+      - key: GUNICORN_THREADS
+        value: "4"
+      - key: SARVAM_API_KEY
+        sync: false
+      - key: SARVAM_CHAT_MODEL
+        value: sarvam-105b
+      - key: SARVAM_STT_MODEL
+        value: saaras:v4
+      - key: SARVAM_TTS_MODEL
+        value: bulbul:v4-flash
+      - key: SARVAM_TTS_SPEAKER
+        sync: false
+      - key: SARVAM_API_BASE_URL
+        value: https://api.sarvam.ai

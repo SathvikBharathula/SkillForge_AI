@@ -433,8 +433,13 @@ def generate_explanation(
     ) or "en-IN"
 
     messages = build_explanation_messages(clean_topic, clean_context, clean_language)
-    raw = _call_chat_completions_v2(messages, temperature=0.35, max_tokens=1600, expect_json=True)
-    parsed = _parse_json_object(raw)
+    parsed = _call_json_chat_v2(
+        messages,
+        temperature=0.35,
+        max_tokens=2048,
+        reasoning_effort="none",
+        allow_repair_retry=True,
+    )
 
     return {
         "topic": clean_topic,
@@ -473,8 +478,13 @@ def generate_questions(
     )
 
     messages = build_questions_messages(clean_topic, clean_difficulty, count, clean_context)
-    raw = _call_chat_completions_v2(messages, temperature=0.4, max_tokens=2048, expect_json=True)
-    parsed = _parse_json_object(raw)
+    parsed = _call_json_chat_v2(
+        messages,
+        temperature=0.4,
+        max_tokens=2048,
+        reasoning_effort="none",
+        allow_repair_retry=True,
+    )
 
     raw_questions = parsed.get("questions")
     if not isinstance(raw_questions, list) or not raw_questions:

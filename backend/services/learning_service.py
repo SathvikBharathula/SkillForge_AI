@@ -697,12 +697,16 @@ def explain_topic_with_material(
     explanation["source_note"] = source_note
 
     if topic_record is not None:
-        progress = _get_or_create_progress(topic_record)
-        if progress.status != "completed":
-            progress.status = "in_progress"
-            topic_record.status = "in_progress"
-            progress.completion_percent = max(progress.completion_percent, 25)
-        db.session.commit()
+        try:
+            progress = _get_or_create_progress(topic_record)
+            if progress.status != "completed":
+                progress.status = "in_progress"
+                topic_record.status = "in_progress"
+                progress.completion_percent = max(progress.completion_percent, 25)
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            raise
 
     return explanation
 
@@ -730,25 +734,29 @@ def generate_topic_questions(
         context=context_text,
     )
 
-    assessment = Assessment(
-        user_id=topic.user_id,
-        material_id=material.id,
-        module_id=topic.module_id,
-        topic_id=topic.id,
-        difficulty=generated["difficulty"],
-        mode="text",
-        questions_json=json.dumps(generated["questions"], ensure_ascii=False),
-    )
-    db.session.add(assessment)
+    try:
+        assessment = Assessment(
+            user_id=topic.user_id,
+            material_id=material.id,
+            module_id=topic.module_id,
+            topic_id=topic.id,
+            difficulty=generated["difficulty"],
+            mode="text",
+            questions_json=json.dumps(generated["questions"], ensure_ascii=False),
+        )
+        db.session.add(assessment)
 
-    progress = _get_or_create_progress(topic)
-    if progress.status != "completed":
-        progress.status = "in_progress"
-        topic.status = "in_progress"
-        progress.completion_percent = max(progress.completion_percent, 40)
+        progress = _get_or_create_progress(topic)
+        if progress.status != "completed":
+            progress.status = "in_progress"
+            topic.status = "in_progress"
+            progress.completion_percent = max(progress.completion_percent, 40)
 
-    db.session.commit()
-    return assessment
+        db.session.commit()
+        return assessment
+    except Exception:
+        db.session.rollback()
+        raise
 
 
 def evaluate_topic_answer(
@@ -841,7 +849,11 @@ def evaluate_topic_answer(
             feedback_text = generate_feedback(evaluation, language=language)
         except (SarvamConfigError, SarvamAuthError, SarvamRateLimitError):
             raise
-        except Exception:
+        except Exception as exc:
+            active_logger = current_app.logger if has_app_context() else logger
+            active_logger.warning(
+                "Feedback generation fallback triggered (%s)", type(exc).__name__
+            )
             feedback_text = evaluation.get("feedback") or None
 
     try:
@@ -892,14 +904,18 @@ def evaluate_topic_answer(
 
 def mark_topic_completed(topic: LearningTopic) -> LearningProgress:
     """Idempotently mark a topic as completed without duplicating progress rows."""
-    progress = _get_or_create_progress(topic)
-    progress.status = "completed"
-    progress.completion_percent = 100
-    if progress.completed_at is None:
-        progress.completed_at = _utc_now()
-    topic.status = "completed"
-    db.session.commit()
-    return progress
+    try:
+        progress = _get_or_create_progress(topic)
+        progress.status = "completed"
+        progress.completion_percent = 100
+        if progress.completed_at is None:
+            progress.completed_at = _utc_now()
+        topic.status = "completed"
+        db.session.commit()
+        return progress
+    except Exception:
+        db.session.rollback()
+        raise
 
 
 def compute_user_progress(user_id: int) -> dict[str, Any]:

@@ -4,16 +4,24 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from flask import Flask, jsonify, render_template, request
 from flask.typing import ResponseReturnValue
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
+from sqlalchemy.engine.url import make_url
 from werkzeug.exceptions import HTTPException
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 from backend.extensions import db
 from backend.routes import register_blueprints
-from config import BASE_DIR, CONFIG_MAP, DATABASE_DIR
+from config import (
+    BASE_DIR,
+    CONFIG_MAP,
+    normalize_database_url,
+    resolve_upload_dir,
+)
 
 FRONTEND_DIR = BASE_DIR / "frontend"
 _SQLITE_PRAGMA_REGISTERED = False
@@ -35,10 +43,29 @@ def _ensure_sqlite_foreign_keys() -> None:
     _SQLITE_PRAGMA_REGISTERED = True
 
 
+def _ensure_sqlite_parent_dir(database_uri: str) -> None:
+    """Create parent directory for file-based SQLite databases without overwriting files."""
+    if not database_uri:
+        return
+    try:
+        parsed = make_url(database_uri)
+    except Exception:
+        return
+    if not parsed.drivername.startswith("sqlite"):
+        return
+    db_file = parsed.database
+    if not db_file or db_file == ":memory:" or db_file.startswith("file:"):
+        return
+    db_path = Path(db_file)
+    if not db_path.is_absolute():
+        db_path = (BASE_DIR / db_path).resolve()
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+
+
 def _ensure_directories(app: Flask) -> None:
-    """Ensure required local storage directories exist before startup."""
-    DATABASE_DIR.mkdir(parents=True, exist_ok=True)
-    Path(app.config["UPLOAD_FOLDER"]).mkdir(parents=True, exist_ok=True)
+    """Ensure configured SQLite parent and upload directories exist before startup."""
+    _ensure_sqlite_parent_dir(str(app.config.get("SQLALCHEMY_DATABASE_URI", "")))
+    Path(app.config["UPLOAD_FOLDER"]).expanduser().resolve().mkdir(parents=True, exist_ok=True)
 
 
 def _register_error_handlers(app: Flask) -> None:
@@ -98,6 +125,44 @@ def _register_error_handlers(app: Flask) -> None:
         )
 
 
+def _register_csrf_origin_guard(app: Flask) -> None:
+    """Enforce same-origin Origin/Referer checks on state-changing /api/* requests.
+
+    Works alongside SameSite=Lax + HttpOnly session cookies to defend against
+    cross-site request forgery on both JSON and multipart upload endpoints.
+    Requests without Origin or Referer (e.g., direct CLI or automated tests)
+    are allowed through; explicit cross-origin requests are rejected with 403.
+    """
+    unsafe_methods = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+
+    @app.before_request
+    def _check_same_origin():
+        if request.method not in unsafe_methods or not request.path.startswith("/api/"):
+            return None
+
+        source = request.headers.get("Origin") or request.headers.get("Referer")
+        if not source:
+            return None
+
+        parsed_source = urlsplit(source)
+        parsed_host = urlsplit(request.host_url)
+        if (
+            parsed_source.scheme.lower() != parsed_host.scheme.lower()
+            or parsed_source.netloc.lower() != parsed_host.netloc.lower()
+        ):
+            return (
+                jsonify(
+                    {
+                        "status": "error",
+                        "code": "csrf_origin_mismatch",
+                        "message": "Cross-origin request blocked.",
+                    }
+                ),
+                403,
+            )
+        return None
+
+
 def _register_security_headers(app: Flask) -> None:
     """Apply baseline HTTP security headers to all responses."""
 
@@ -106,6 +171,10 @@ def _register_security_headers(app: Flask) -> None:
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault(
+            "Permissions-Policy",
+            "microphone=(self), camera=(), geolocation=()",
+        )
         return response
 
 
@@ -123,6 +192,25 @@ def create_app(config_name: str | None = None) -> Flask:
     )
     app.config.from_object(config_cls)
 
+    # Read dynamic deployment overrides at app-creation time so env changes are respected.
+    if resolved_env != "testing":
+        app.config["SQLALCHEMY_DATABASE_URI"] = normalize_database_url(
+            os.environ.get("DATABASE_URL")
+        )
+        app.config["UPLOAD_FOLDER"] = resolve_upload_dir(os.environ.get("UPLOAD_DIR"))
+    if resolved_env == "production":
+        app.config["SECRET_KEY"] = os.environ["SECRET_KEY"].strip()
+        app.config["DEBUG"] = False
+        proxy_hops = max(0, int(app.config.get("TRUSTED_PROXY_COUNT", 1)))
+        if proxy_hops > 0:
+            app.wsgi_app = ProxyFix(  # type: ignore[method-assign]
+                app.wsgi_app,
+                x_for=proxy_hops,
+                x_proto=proxy_hops,
+                x_host=proxy_hops,
+                x_prefix=0,
+            )
+
     _ensure_directories(app)
     db.init_app(app)
 
@@ -134,6 +222,7 @@ def create_app(config_name: str | None = None) -> Flask:
         db.create_all()
 
     register_blueprints(app)
+    _register_csrf_origin_guard(app)
     _register_error_handlers(app)
     _register_security_headers(app)
 

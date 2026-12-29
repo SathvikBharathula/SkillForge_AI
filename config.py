@@ -21,19 +21,53 @@ def _build_sqlite_uri(db_path: Path) -> str:
     return f"sqlite:///{db_path.resolve().as_posix()}"
 
 
+def normalize_database_url(raw_url: str | None) -> str:
+    """Normalize DATABASE_URL, converting legacy postgres:// prefixes safely."""
+    cleaned = (raw_url or "").strip()
+    if not cleaned:
+        return _build_sqlite_uri(DATABASE_DIR / "skillforge.db")
+    if cleaned.startswith("postgres://"):
+        return "postgresql://" + cleaned[len("postgres://") :]
+    return cleaned
+
+
+def resolve_upload_dir(raw_dir: str | None = None) -> str:
+    """Return the configured upload directory, preserving local default."""
+    candidate = (raw_dir if raw_dir is not None else os.environ.get("UPLOAD_DIR", "")).strip()
+    return candidate or str(UPLOAD_DIR)
+
+
+def parse_bool_env(name: str, default: bool) -> bool:
+    """Parse a boolean environment flag safely."""
+    raw = os.environ.get(name)
+    if raw is None:
+        return default
+    cleaned = raw.strip().lower()
+    if cleaned in {"1", "true", "yes", "on"}:
+        return True
+    if cleaned in {"0", "false", "no", "off"}:
+        return False
+    return default
+
+
+def resolve_flask_debug(env_name: str | None = None) -> bool:
+    """Resolve debug mode safely: disabled by default (and forced off) in production."""
+    resolved_env = (env_name or os.environ.get("FLASK_ENV") or "development").strip().lower()
+    if resolved_env == "production":
+        return False
+    return parse_bool_env("FLASK_DEBUG", default=(resolved_env == "development"))
+
+
 class BaseConfig:
     """Shared default configuration across all environments."""
 
     SECRET_KEY = os.environ.get("SECRET_KEY", "skillforge-dev-only-secret-change-in-prod")
-    SQLALCHEMY_DATABASE_URI = os.environ.get(
-        "DATABASE_URL",
-        _build_sqlite_uri(DATABASE_DIR / "skillforge.db"),
-    )
+    SQLALCHEMY_DATABASE_URI = normalize_database_url(os.environ.get("DATABASE_URL"))
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
-    # Upload directory settings (prepared safely for future PDF/material uploads)
-    UPLOAD_FOLDER = str(UPLOAD_DIR)
-    ALLOWED_EXTENSIONS = frozenset({"pdf", "txt", "md", "docx"})
+    # Upload directory settings (PDF study materials)
+    UPLOAD_FOLDER = resolve_upload_dir()
+    ALLOWED_EXTENSIONS = frozenset({"pdf"})
     MAX_CONTENT_LENGTH = int(os.environ.get("MAX_CONTENT_LENGTH_MB", "16")) * 1024 * 1024
     MAX_AUDIO_FILE_SIZE = 10 * 1024 * 1024
 
@@ -79,7 +113,6 @@ class TestingConfig(BaseConfig):
     DEBUG = False
     SECRET_KEY = "skillforge-test-secret-key"
     SQLALCHEMY_DATABASE_URI = "sqlite:///:memory:"
-    WTF_CSRF_ENABLED = False
     # Never inherit real API credentials into automated tests.
     SARVAM_API_KEY = ""
     SARVAM_TTS_SPEAKER = ""
@@ -90,13 +123,18 @@ class ProductionConfig(BaseConfig):
 
     DEBUG = False
     SESSION_COOKIE_SECURE = True
+    TRUSTED_PROXY_COUNT = 1
 
     @classmethod
     def validate(cls) -> None:
-        secret_key = os.environ.get("SECRET_KEY", "")
+        secret_key = os.environ.get("SECRET_KEY", "").strip()
         if not secret_key or secret_key == "skillforge-dev-only-secret-change-in-prod":
             raise ValueError(
                 "SECRET_KEY environment variable must be set to a strong secret in production."
+            )
+        if len(secret_key) < 24:
+            raise ValueError(
+                "SECRET_KEY must be at least 24 characters long in production."
             )
 
 

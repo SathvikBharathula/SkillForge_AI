@@ -761,6 +761,11 @@
                 }),
             });
             const data = await resp.json().catch(function () { return {}; });
+            if (resp.status === 401) {
+                showBanner("error", "Your session has expired. Redirecting to sign in...");
+                window.setTimeout(function () { window.location.href = "/login"; }, 400);
+                return;
+            }
             if (!resp.ok) {
                 showBanner("error", data.message || "Could not evaluate your answer.");
                 setVoiceState("Error", "ready");
@@ -768,6 +773,11 @@
             }
             state.lastEvaluation = data.result;
             renderEvaluationCard(state.lastEvaluation);
+            document.dispatchEvent(
+                new CustomEvent("skillforge:evaluation-saved", {
+                    detail: { topicId: state.activeTopicId, result: state.lastEvaluation },
+                })
+            );
             showBanner("success", `Evaluated! Score: ${state.lastEvaluation.overall_score}/100. Click Listen to Feedback to hear it.`);
             setVoiceState("Evaluated", "done");
         } catch (_err) {
@@ -835,6 +845,11 @@
                         body: JSON.stringify({ difficulty: "medium", count: 2 }),
                     });
                     const data = await resp.json().catch(function () { return {}; });
+                    if (resp.status === 401) {
+                        showBanner("error", "Your session has expired. Redirecting to sign in...");
+                        window.setTimeout(function () { window.location.href = "/login"; }, 400);
+                        return;
+                    }
                     if (!resp.ok) {
                         showBanner("error", data.message || "Could not generate question.");
                         return;
@@ -850,6 +865,8 @@
                     });
                     renderActiveQuestion();
                     showBanner("success", "Practice question ready! Click the microphone to answer.");
+                } catch (_err) {
+                    showBanner("error", "Network error while generating a practice question. Please try again.");
                 } finally {
                     loadQBtn.disabled = false;
                     loadQBtn.textContent = "Load Question";
@@ -927,6 +944,7 @@
         if (audioEl) {
             audioEl.addEventListener("ended", function () {
                 updateAudioControls("Playback finished", "Play");
+                if (stopExpBtn) stopExpBtn.classList.add("is-hidden");
             });
             audioEl.addEventListener("pause", function () {
                 if (audioEl.currentTime > 0 && !audioEl.ended) {
@@ -935,6 +953,7 @@
             });
             audioEl.addEventListener("play", function () {
                 updateAudioControls("Playing...", "Pause");
+                if (stopExpBtn && state.lastExplanation) stopExpBtn.classList.remove("is-hidden");
             });
         }
         if (playPauseBtn && audioEl) {
@@ -959,6 +978,7 @@
                 audioEl.pause();
                 audioEl.currentTime = 0;
                 updateAudioControls("Stopped", "Play");
+                if (stopExpBtn) stopExpBtn.classList.add("is-hidden");
             });
         }
 

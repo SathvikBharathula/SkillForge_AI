@@ -54,18 +54,32 @@
     async function apiFetch(url, options) {
         const isForm = options && options.body instanceof FormData;
         const headers = isForm ? {} : { "Content-Type": "application/json" };
-        const response = await fetch(url, {
-            credentials: "same-origin",
-            ...options,
-            headers: { ...headers, ...(options && options.headers ? options.headers : {}) },
-        });
-        let data = {};
         try {
-            data = await response.json();
-        } catch (_err) {
-            data = {};
+            const response = await fetch(url, {
+                credentials: "same-origin",
+                ...options,
+                headers: { ...headers, ...(options && options.headers ? options.headers : {}) },
+            });
+            let data = {};
+            try {
+                data = await response.json();
+            } catch (_err) {
+                data = {};
+            }
+            if (response.status === 401 && url !== "/api/login" && url !== "/api/register") {
+                showBanner("error", "Your session has expired. Redirecting to sign in...");
+                window.setTimeout(function () {
+                    window.location.href = "/login";
+                }, 400);
+            }
+            return { ok: response.ok, status: response.status, data };
+        } catch (_networkErr) {
+            return {
+                ok: false,
+                status: 0,
+                data: { message: "Network error. Please check your connection and try again." },
+            };
         }
-        return { ok: response.ok, status: response.status, data };
     }
 
     function formatBytes(bytes) {
@@ -1374,6 +1388,18 @@
         document.addEventListener("skillforge:view-changed", function (ev) {
             if (ev.detail && ev.detail.view === "analytics" && state.lastProgress) {
                 renderAnalyticsCharts(state.lastProgress);
+            }
+        });
+
+        // Keep Overview, Analytics, Roadmap, and active Topic fresh after Voice Studio evaluations.
+        document.addEventListener("skillforge:evaluation-saved", function (ev) {
+            const topicId = ev.detail && ev.detail.topicId;
+            loadProgress();
+            if (state.selectedMaterial) {
+                selectMaterial(state.selectedMaterial.id, true);
+            }
+            if (state.activeTopic && (!topicId || state.activeTopic.id === topicId)) {
+                openTopicStudio(state.activeTopic.id, true);
             }
         });
     }

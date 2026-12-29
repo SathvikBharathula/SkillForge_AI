@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 from typing import Any
 
 import httpx
-from flask import current_app
+from flask import current_app, has_app_context
 from sarvamai import SarvamAI
 from sarvamai.core.api_error import ApiError
 from sarvamai.environment import SarvamAIEnvironment
@@ -23,6 +24,7 @@ from sarvamai.errors import (
     UnprocessableEntityError,
 )
 
+logger = logging.getLogger(__name__)
 DEFAULT_BASE_URL = "https://api.sarvam.ai"
 
 
@@ -231,6 +233,8 @@ def map_sarvam_exception(exc: Exception, *, api_key: str = "") -> SarvamServiceE
             return SarvamValidationError("Sarvam AI could not process the request.")
         return SarvamServiceError("Sarvam AI returned an unexpected error.")
 
-    # Log sanitized detail at debug level only; never expose raw internals to clients.
-    _ = sanitize_error_text(str(exc), api_key)
+    # Log sanitized detail server-side only; never expose raw internals or secrets to clients.
+    sanitized = sanitize_error_text(str(exc), api_key)
+    active_logger = current_app.logger if has_app_context() else logger
+    active_logger.warning("Unexpected Sarvam SDK error (%s): %s", type(exc).__name__, sanitized[:300])
     return SarvamServiceError("An unexpected error occurred while calling Sarvam AI.")

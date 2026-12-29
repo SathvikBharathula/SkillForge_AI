@@ -241,8 +241,12 @@ def delete_stored_file(internal_filename: str) -> None:
 def delete_material_record(material: LearningMaterial) -> None:
     """Delete a LearningMaterial (cascading children) and remove its physical file."""
     internal_name = material.internal_filename
-    db.session.delete(material)
-    db.session.commit()
+    try:
+        db.session.delete(material)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        raise
     delete_stored_file(internal_name)
 
 
